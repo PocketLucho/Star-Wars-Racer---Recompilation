@@ -20,6 +20,7 @@
 #include "swrender.h"
 #include "osd.h"
 #include "autoq.h"
+extern int g_aica_volume[2];   /* hikaru.c: effects, music (percent) */
 
 int gfx_vk_start(const VkrConfig *cfg);
 void gfx_vk_redraw(const uint16_t *lay, uint32_t ena, uint32_t direct);
@@ -30,7 +31,7 @@ enum { ACT_BOTH_UP, ACT_BOTH_DOWN, ACT_LEFT_UP, ACT_LEFT_DOWN, ACT_RIGHT_UP, ACT
        ACT_SEL_PREV, ACT_SEL_NEXT, ACT_BOOST, ACT_START, ACT_COIN, ACT_TEST, ACT_SERVICE, ACT_PAUSE, ACT_N };
 static const char *act_names[ACT_N] = { "both_up", "both_down", "left_up", "left_down", "right_up", "right_down",
     "steer_left", "steer_right", "select_prev", "select_next", "boost", "start", "coin", "test", "service", "pause" };
-static struct { int scale, wide, msaa, fullscreen, lever_speed, pad_mode, lang, auto_quality; int keys[ACT_N]; } S;
+static struct { int scale, wide, msaa, fullscreen, lever_speed, pad_mode, lang, auto_quality, music_vol, sfx_vol; int keys[ACT_N]; } S;
 /* interface language: 0 = from the environment (LANG / LC_ALL starting with "es" = Spanish), 1 Spanish, 2 English */
 static int lang_en(void) {
     if (S.lang == 1) return 0;
@@ -42,7 +43,7 @@ static int lang_en(void) {
 static char cfg_dir[PATH_MAX];
 
 static void settings_defaults(void) {
-    S.scale = 2; S.wide = 0; S.msaa = 1; S.fullscreen = 0; S.lever_speed = 4; S.pad_mode = 1; S.auto_quality = 1;
+    S.scale = 2; S.wide = 0; S.msaa = 1; S.fullscreen = 0; S.lever_speed = 4; S.pad_mode = 1; S.auto_quality = 1; S.music_vol = 100; S.sfx_vol = 100;
     /* SteamOS (Steam Deck, Legion Go S... in Game Mode): full screen and 16:9 by default */
     if (getenv("SteamDeck") || getenv("SteamGamepadUI") || getenv("SteamOS")) { S.fullscreen = 1; S.wide = 1; }
     int k[ACT_N] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_A, SDL_SCANCODE_Z, SDL_SCANCODE_K, SDL_SCANCODE_M,
@@ -74,6 +75,8 @@ static void settings_load(void) {
         else if (!strcmp(key, "msaa")) S.msaa = v; else if (!strcmp(key, "fullscreen")) S.fullscreen = !!v;
         else if (!strcmp(key, "lever_speed")) S.lever_speed = v; else if (!strcmp(key, "gamepad")) S.pad_mode = v; else if (!strcmp(key, "language")) S.lang = v;
         else if (!strcmp(key, "auto_quality")) S.auto_quality = v >= 0 && v <= 2 ? v : 1;
+        else if (!strcmp(key, "music_volume")) S.music_vol = v >= 0 && v <= 200 ? v : 100;
+        else if (!strcmp(key, "effects_volume")) S.sfx_vol = v >= 0 && v <= 200 ? v : 100;
         else for (int i = 0; i < ACT_N; i++) if (!strcmp(key, act_names[i]) && v > 0 && v < SDL_NUM_SCANCODES) S.keys[i] = v;
     }
     fclose(f);
@@ -87,9 +90,9 @@ static void settings_save(void) {
     char p[PATH_MAX + 32]; snprintf(p, sizeof p, "%s/swracer.ini", cfg_dir);
     FILE *f = fopen(p, "w"); if (!f) return;
     fprintf(f, "; Star Wars Racer Arcade Recomp (Linux) - opciones (F10 / L3+R3)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n"
-               "; auto_quality: 0 off, 1 measure the speed in the next game (slow: lower MSAA / resolution), 2 done\nauto_quality = %d\n\n"
+               "; auto_quality: 0 off, 1 measure the speed in the next game (slow: lower MSAA / resolution), 2 done\nauto_quality = %d\n\n[sonido]\n; percent (0-200): AICA 2 plays the music, AICA 1 the effects\nmusic_volume = %d\neffects_volume = %d\n\n"
                "[controles]\n; lever speed 1..10; gamepad: 0 off, 1 sticks, 2 triggers; language: 0 auto, 1 es, 2 en\nlever_speed = %d\ngamepad = %d\nlanguage = %d\n\n"
-               "[keys]\n; SDL scancodes (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n", S.scale, S.wide, S.msaa, S.fullscreen, S.auto_quality, S.lever_speed, S.pad_mode, S.lang);
+               "[keys]\n; SDL scancodes (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n", S.scale, S.wide, S.msaa, S.fullscreen, S.auto_quality, S.music_vol, S.sfx_vol, S.lever_speed, S.pad_mode, S.lang);
     for (int i = 0; i < ACT_N; i++) fprintf(f, "%s = %d\n", act_names[i], S.keys[i]);
     fclose(f);
 }
@@ -192,7 +195,7 @@ static void layer_hook(uint16_t *lay, uint32_t *ena, uint32_t *direct) {
 static const char *region_es[5] = { "Japón", "EE. UU.", "Exportación (Europa)", "Australia", "Corea" };
 static const char *region_en[5] = { "Japan", "USA", "Export (Europe)", "Australia", "Korea" };
 #define region_names (lang_en() ? region_en : region_es)
-enum { M_CONT, M_SCALE, M_MSAA, M_WIDE, M_FULL, M_SPEED, M_PAD, M_LANG, M_REGION, M_BEN, M_GAS, M_SHOT, M_QUIT, M_N };
+enum { M_CONT, M_SCALE, M_MSAA, M_WIDE, M_FULL, M_SPEED, M_PAD, M_MUSIC, M_SFX, M_LANG, M_REGION, M_BEN, M_GAS, M_SHOT, M_QUIT, M_N };
 static int menu_open, menu_sel, menu_region, want_restart, want_shot;
 static int msaa_next(int m, int dir) { static const int v[4] = { 1, 2, 4, 8 }; int i = m == 8 ? 3 : m == 4 ? 2 : m == 2 ? 1 : 0; i = (i + dir + 4) % 4; return v[i]; }
 static void menu_change(int dir) {
@@ -203,6 +206,8 @@ static void menu_change(int dir) {
     case M_FULL: S.fullscreen = !S.fullscreen; set_fullscreen(S.fullscreen); break;
     case M_SPEED: S.lever_speed = (S.lever_speed - 1 + dir + 10) % 10 + 1; break;
     case M_PAD: S.pad_mode = (S.pad_mode + dir + 3) % 3; break;
+    case M_MUSIC: S.music_vol = (S.music_vol + dir * 25 + 225) % 225; g_aica_volume[1] = S.music_vol; break;
+    case M_SFX: S.sfx_vol = (S.sfx_vol + dir * 25 + 225) % 225; g_aica_volume[0] = S.sfx_vol; break;
     case M_LANG: S.lang = (S.lang + dir + 3) % 3; break;
     case M_REGION: menu_region = (menu_region + dir + 5) % 5; break;
     default: return;
@@ -228,10 +233,10 @@ static void menu_draw(void) {
     uint32_t ena = (uint32_t)gpu_layers(lay), dir = (uint32_t)gpu_layers_direct();
     OsdItem it[M_N]; memset(it, 0, sizeof it);
     const char *labels_es[M_N] = { "Continuar", "Resolución interna", "Antialiasing (MSAA)", "Panorámico 16:9", "Pantalla completa",
-                                   "Velocidad palancas (teclas)", "Mando", "Idioma / Language", "País / región (reinicia)", "Desbloquear Ben Quadinaros",
+                                   "Velocidad palancas (teclas)", "Mando", "Volumen de la música", "Volumen de los efectos", "Idioma / Language", "País / región (reinicia)", "Desbloquear Ben Quadinaros",
                                    "Desbloquear Gasgano", "Captura de pantalla", "Salir" };
     const char *labels_en[M_N] = { "Continue", "Internal resolution", "Antialiasing (MSAA)", "Widescreen 16:9", "Fullscreen",
-                                   "Lever speed (keys)", "Gamepad", "Idioma / Language", "Country / region (restarts)", "Unlock Ben Quadinaros",
+                                   "Lever speed (keys)", "Gamepad", "Music volume", "Effects volume", "Idioma / Language", "Country / region (restarts)", "Unlock Ben Quadinaros",
                                    "Unlock Gasgano", "Screenshot", "Quit" };
     const char **labels = lang_en() ? labels_en : labels_es;
     for (int i = 0; i < M_N; i++) { it[i].label = labels[i]; it[i].kind = OSD_ACTION; }
@@ -243,6 +248,8 @@ static void menu_draw(void) {
     snprintf(it[M_WIDE].value, 48, "%s", S.wide ? T2("Sí", "Yes") : "No");
     snprintf(it[M_FULL].value, 48, "%s", S.fullscreen ? T2("Sí", "Yes") : "No");
     snprintf(it[M_SPEED].value, 48, "%d", S.lever_speed);
+    snprintf(it[M_MUSIC].value, 48, "%d %%", S.music_vol);
+    snprintf(it[M_SFX].value, 48, "%d %%", S.sfx_vol);
     snprintf(it[M_PAD].value, 48, "%s", S.pad_mode == 0 ? T2("Desactivado", "Off") : S.pad_mode == 1 ? "Sticks" : T2("Gatillos", "Triggers"));
     snprintf(it[M_REGION].value, 48, "%s", region_names[menu_region]);
     if (emu_unlocked(0)) { snprintf(it[M_BEN].value, 48, "%s", T2("hecho", "done")); it[M_BEN].disabled = 1; }
@@ -300,7 +307,7 @@ int main(int argc, char **argv) {
                "podrace.zip (or swracer.zip) not found.\nCopy your MAME romset to the 'roms' folder or pass it as an argument."), 0);
         return 1;
     }
-    find_cfg_dir(exe); settings_load();
+    find_cfg_dir(exe); settings_load(); g_aica_volume[0] = S.sfx_vol; g_aica_volume[1] = S.music_vol;
     win = SDL_CreateWindow("Star Wars Racer Arcade - Recomp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                            SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "SDL window: %s\n", SDL_GetError()); return 1; }

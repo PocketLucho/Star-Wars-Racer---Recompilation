@@ -17,6 +17,7 @@
 #include "settings_win32.h"
 #include "swrender.h"
 #include "autoq.h"
+extern int g_aica_volume[2];   /* hikaru.c: effects, music (percent) */
 #include <wchar.h>
 
 int gfx_vk_start(const VkrConfig *cfg);
@@ -228,6 +229,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     ShowWindow(hwnd, show);
 
     settings_load();
+    g_aica_volume[0] = g_set.sfx_vol; g_aica_volume[1] = g_set.music_vol;
     EmuConfig c = { 0 };
     c.rom = rom; c.hleboot = 1; c.aot = 1; c.idle_skip = 1; c.stop_cpu = -1; c.prof_cpu = -1;
     if (GetFileAttributesA(modpath) != INVALID_FILE_ATTRIBUTES) c.module = modpath;
@@ -258,6 +260,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
             int restart = 0;
             if (settings_dialog(hi, hwnd, &restart)) {
                 vkr_reconfigure(g_set.scale, g_set.wide, g_set.msaa);
+                g_aica_volume[0] = g_set.sfx_vol; g_aica_volume[1] = g_set.music_vol;
                 if (!!g_set.fullscreen != !!fullscreen) toggle_fullscreen();
                 char d[MAX_PATH * 2]; WideCharToMultiByte(CP_UTF8, 0, settings_dir(), -1, d, sizeof d, 0, 0);
                 snprintf(status_msg, sizeof status_msg, T2("Opciones guardadas en %sswracer.ini", "Options saved to %sswracer.ini"), d);

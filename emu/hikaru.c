@@ -594,9 +594,21 @@ void bus_w16(Cpu *c, u32 a, u16 v) { JWRITE(2, bus_w16_impl(c, a, v)) }
 void bus_w32(Cpu *c, u32 a, u32 v) { JWRITE(4, bus_w32_impl(c, a, v)) }
 
 /* advance both AICAs by n samples (44.1 kHz); SZK interrupt = either AICA's SH-4 interrupt */
+/* volume of each sound board in percent (frontend settings): AICA 1 plays the effects, AICA 2 the music */
+int g_aica_volume[2] = { 100, 100 };
 void hikaru_audio_run(Machine *m, int n, int32_t *mix) {
-    aica_run(m->aica[0], n, mix);
-    aica_run(m->aica[1], n, mix);
+    if (g_aica_volume[0] == 100 && g_aica_volume[1] == 100) {
+        aica_run(m->aica[0], n, mix);
+        aica_run(m->aica[1], n, mix);
+    } else {
+        static int32_t one[1024 * 2];
+        for (int b = 0; b < 2; b++) {
+            int k = n > 1024 ? 1024 : n;
+            memset(one, 0, (size_t)k * 8);
+            aica_run(m->aica[b], n, mix ? one : 0);
+            if (mix) for (int i = 0; i < k * 2; i++) mix[i] += (int32_t)((int64_t)one[i] * g_aica_volume[b] / 100);
+        }
+    }
     int line = m->aica[0]->sh4_irq || m->aica[1]->sh4_irq;
     int old = (m->mie_irq_pending >> 4) & 1;
     if (line != old) { if (line) m->mie_irq_pending |= 0x10; else m->mie_irq_pending &= ~0x10u; mie_irq_update(m); }

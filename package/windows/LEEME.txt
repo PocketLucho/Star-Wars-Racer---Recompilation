@@ -34,6 +34,10 @@ desde Anakin), velocidad de las palancas, modo del mando y teclas.
 Graficos (recreativa): Vulkan o DirectX 11 (si uno no arranca se usa el otro; DirectX 11 suele ir
 mejor en graficas Intel antiguas). Ajuste automatico: en la primera partida mide la velocidad y,
 si va lenta, quita el MSAA y baja la resolucion interna (2x y despues 1x).
+Sonido: volumen de la musica (placa AICA 2) y de los efectos (AICA 1) por separado, de 0 a 200 %.
+Dreamcast: graficos Vulkan, OpenGL, DirectX 9 o DirectX 11 en Ajustes > Video de Flycast; ajuste
+automatico igual (baja la resolucion interna si el juego no va a velocidad completa; swr.AutoQuality
+en emu.cfg: 1 midiendo, 2 hecho, 0 desactivado).
 Sonido en la demo: F2 > SYSTEM ASSIGNMENTS > ADVERTISE SOUND = ON.
 
 Dreamcast

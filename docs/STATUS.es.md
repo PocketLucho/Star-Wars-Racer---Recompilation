@@ -41,3 +41,7 @@ el usuario.
     usa el otro) y ajuste automático de calidad para equipos lentos (primera partida: por debajo de 55 FPS quita
     el MSAA y baja la resolución interna a 2x y después a 1x), también en Linux / Steam Deck. DirectX 11 sin
     probar en ejecución por el autor del código (compilado en cruzado; HLSL comprobado con glslang).
+19. Volumen de la música (AICA 2) y de los efectos (AICA 1) por separado (issue #4). Dreamcast: el motor de
+    Flycast ya trae DirectX 9 y 11; se añade el ajuste automático (`swr.AutoQuality` en emu.cfg): compara el
+    tiempo emulado con el real y, por debajo del 92 %, baja la resolución interna un paso cada vez (probado con
+    el intérprete en llvmpipe: 960 -> 480 líneas).

@@ -61,6 +61,8 @@ static const struct { const wchar_t *es, *en; } tr_tab[] = {
     { L"Antialiasing (MSAA):", L"Antialiasing (MSAA):" },
     { L"Desactivado", L"Off" },
     { L"Gráficos (al reiniciar):", L"Graphics (on restart):" },
+    { L"Volumen de la música:", L"Music volume:" },
+    { L"Volumen de los efectos:", L"Effects volume:" },
     { L"Ajuste automático: si va lento, baja MSAA y resolución", L"Automatic: if it runs slow, lower MSAA and resolution" },
     { L"Panorámico 16:9 (más campo de visión en 3D; el 2D queda en 4:3)", L"Widescreen 16:9 (wider 3D field of view; 2D stays 4:3)" },
     { L"Pantalla completa al arrancar (F11 cambia y se recuerda)", L"Start in fullscreen (F11 toggles and is remembered)" },
@@ -107,7 +109,7 @@ static const wchar_t *act_labels[ACT_N] = {
 
 void settings_defaults(Settings *s) {
     s->scale = 2; s->wide = 0; s->msaa = 1; s->fullscreen = 0; s->lever_speed = 4; s->pad_mode = 1; s->region = -1; s->lang = 0;
-    s->gfx = 0; s->auto_quality = 1;
+    s->gfx = 0; s->auto_quality = 1; s->music_vol = 100; s->sfx_vol = 100;
     s->keys[ACT_BOTH_UP] = VK_UP;      s->keys[ACT_BOTH_DOWN] = VK_DOWN;
     s->keys[ACT_LEFT_UP] = 'A';        s->keys[ACT_LEFT_DOWN] = 'Z';
     s->keys[ACT_RIGHT_UP] = 'K';       s->keys[ACT_RIGHT_DOWN] = 'M';
@@ -152,6 +154,8 @@ void settings_load(void) {
         else if (!strcmp(key, "gamepad")) g_set.pad_mode = v;
         else if (!strcmp(key, "language")) g_set.lang = v;
         else if (!strcmp(key, "gfx")) g_set.gfx = v == 1;
+        else if (!strcmp(key, "music_volume")) g_set.music_vol = v >= 0 && v <= 200 ? v : 100;
+        else if (!strcmp(key, "effects_volume")) g_set.sfx_vol = v >= 0 && v <= 200 ? v : 100;
         else if (!strcmp(key, "auto_quality")) g_set.auto_quality = v >= 0 && v <= 2 ? v : 1;
         else for (int i = 0; i < ACT_N; i++) if (!strcmp(key, g_act_names[i]) && v > 0 && v < 256) g_set.keys[i] = v;
     }
@@ -167,9 +171,9 @@ int settings_save(void) {
     wchar_t p[MAX_PATH]; ini_path(p, MAX_PATH);
     FILE *f = _wfopen(p, L"w"); if (!f) return -1;
     fprintf(f, "; Star Wars Racer Arcade Recomp - opciones (F10)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n"
-               "; gfx: 0 Vulkan, 1 DirectX 11; auto_quality: 0 off, 1 measure in the next game, 2 done\ngfx = %d\nauto_quality = %d\n\n"
+               "; gfx: 0 Vulkan, 1 DirectX 11; auto_quality: 0 off, 1 measure in the next game, 2 done\ngfx = %d\nauto_quality = %d\n\n[sonido]\n; percent (0-200): AICA 2 plays the music, AICA 1 the effects\nmusic_volume = %d\neffects_volume = %d\n\n"
                "[controles]\n; lever speed with keys 1..10; gamepad: 0 off, 1 sticks, 2 triggers; language: 0 auto, 1 es, 2 en\nlever_speed = %d\ngamepad = %d\nlanguage = %d\n\n"
-               "[keys]\n; codigos de tecla virtual de Windows\n", g_set.scale, g_set.wide, g_set.msaa, g_set.fullscreen, g_set.gfx, g_set.auto_quality, g_set.lever_speed, g_set.pad_mode, g_set.lang);
+               "[keys]\n; codigos de tecla virtual de Windows\n", g_set.scale, g_set.wide, g_set.msaa, g_set.fullscreen, g_set.gfx, g_set.auto_quality, g_set.music_vol, g_set.sfx_vol, g_set.lever_speed, g_set.pad_mode, g_set.lang);
     for (int i = 0; i < ACT_N; i++) fprintf(f, "%s = %d\n", g_act_names[i], g_set.keys[i]);
     return fclose(f) == 0 ? 0 : -1;
 }
@@ -197,11 +201,11 @@ static void key_name(int vk, wchar_t *buf, int n) {
 }
 
 /* ---- modal window ---- */
-enum { ID_SCALE = 100, ID_WIDE = 101, ID_MSAA = 102, ID_FULL = 103, ID_REGION = 104, ID_SPEED = 105, ID_PAD = 106, ID_LANG = 107, ID_GFX = 108, ID_AUTOQ = 109,
+enum { ID_SCALE = 100, ID_WIDE = 101, ID_MSAA = 102, ID_FULL = 103, ID_REGION = 104, ID_SPEED = 105, ID_PAD = 106, ID_LANG = 107, ID_GFX = 108, ID_AUTOQ = 109, ID_MUSIC = 120, ID_SFX = 121,
        ID_UNLOCK0 = 110, ID_KEY0 = 200, ID_DEFAULTS = 300, ID_OK = 301, ID_CANCEL = 302 };
 static Settings tmp;
 static int capture = -1, done, accepted;
-static HWND hgfx, hautoq, hkey[ACT_N], hscale, hwide, hmsaa, hfull, hregion, hspeed, hpad, hlang, hunlock[CHEAT_N], hnote;
+static HWND hmusic, hsfx, hgfx, hautoq, hkey[ACT_N], hscale, hwide, hmsaa, hfull, hregion, hspeed, hpad, hlang, hunlock[CHEAT_N], hnote;
 static const int msaa_vals[4] = { 1, 2, 4, 8 };
 
 static void refresh_keys(void) {
@@ -229,6 +233,8 @@ static LRESULT CALLBACK dlg_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             sel = (int)SendMessageW(hlang, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.lang = sel;
             sel = (int)SendMessageW(hregion, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.region = sel;
             sel = (int)SendMessageW(hgfx, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.gfx = sel;
+            sel = (int)SendMessageW(hmusic, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.music_vol = sel * 25;
+            sel = (int)SendMessageW(hsfx, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.sfx_vol = sel * 25;
             if (SendMessageW(hautoq, BM_GETCHECK, 0, 0) == BST_CHECKED) tmp.auto_quality = 1;
             else if (tmp.auto_quality == 1) tmp.auto_quality = 0;
             tmp.wide = SendMessageW(hwide, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -279,7 +285,7 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
     int region_now = emu_region(); if (region_now < 0 || region_now > 4) region_now = 0;
     tmp.region = region_now;
     HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    int rowh = 25, colw = 450, cw = 2 * colw + 30, ch = 16 + 30 + ACT_N * rowh + 20 + 48 + 20 + 50;
+    int rowh = 25, colw = 450, cw = 2 * colw + 30, ch = 16 + 30 + ACT_N * rowh + 20 + 48 + 20 + 110;
     RECT wr = { 0, 0, cw, ch }; AdjustWindowRectEx(&wr, WS_POPUP | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
     RECT pr; GetWindowRect(parent, &pr);
     int W = wr.right - wr.left, H = wr.bottom - wr.top;
@@ -324,6 +330,13 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
     { const wchar_t *lg[3] = { L"Automático", L"Español", L"English" };
       hlang = combo(d, hi, cx, y, cwid, ID_LANG, f, lg, 3, tmp.lang); }
     y += 30;
+    {   static const wchar_t *vol[9] = { L"0 %", L"25 %", L"50 %", L"75 %", L"100 %", L"125 %", L"150 %", L"175 %", L"200 %" };
+        mk(d, hi, L"STATIC", TR(L"Volumen de la música:"), 0, lx, y + 4, 160, 20, -1, f);
+        hmusic = combo(d, hi, cx, y, cwid, ID_MUSIC, f, vol, 9, tmp.music_vol / 25);
+        y += 30;
+        mk(d, hi, L"STATIC", TR(L"Volumen de los efectos:"), 0, lx, y + 4, 160, 20, -1, f);
+        hsfx = combo(d, hi, cx, y, cwid, ID_SFX, f, vol, 9, tmp.sfx_vol / 25);
+        y += 30; }
     hnote = mk(d, hi, L"STATIC", L"", 0, x + 4, y, colw, 36, -1, f);
     /* right column: keys */
     int rx = x + colw + 10; y = 10;

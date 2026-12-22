@@ -33,6 +33,10 @@ mode and keys.
 Graphics (arcade): Vulkan or DirectX 11 (if one cannot start the other one is used; DirectX 11 often
 runs better on older Intel graphics). Automatic quality: in the first game it measures the speed and,
 if it runs slow, turns MSAA off and lowers the internal resolution (2x, then 1x).
+Sound: music (AICA 2 board) and effects (AICA 1) volumes, 0 to 200 %.
+Dreamcast: Vulkan, OpenGL, DirectX 9 or DirectX 11 graphics in Flycast's Settings > Video; the same
+automatic quality (lower internal resolution when the game does not run at full speed; swr.AutoQuality in
+emu.cfg: 1 measuring, 2 done, 0 off).
 Attract sound: F2 > SYSTEM ASSIGNMENTS > ADVERTISE SOUND = ON.
 
 Dreamcast

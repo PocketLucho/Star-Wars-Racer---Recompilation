@@ -244,6 +244,45 @@ static void ws_tick(u64 cycles)       /* about once per frame: stretch the outpu
 	if (want != cur) { cur = want; config::ScreenStretching.override(want); }
 }
 
+/* Automatic quality for slow PCs (swr.AutoQuality in emu.cfg: 1 measuring, 2 done, 0 off). With recompiled code,
+ * after 10 s of play the emulated time is compared with the real time over 8 s; below 92 % of full speed the
+ * internal resolution goes down one step (Flycast applies it on the next frame) and it measures again, down to
+ * 480 lines. Pauses and menus (gaps between time slices) restart the measurement. */
+#include <chrono>
+#include "emulator.h"
+static config::Option<int> AutoQuality("swr.AutoQuality", 1);
+static void autoq_tick(void)
+{
+	if (AutoQuality != 1 || (blk_table_size() == 0 && !getenv("SWRAOT_AUTOQ_ANY")) || getenv("SWRAOT_BUILDER_DUMP")) return;	/* (SWRAOT_AUTOQ_ANY: tests) */
+	using clk = std::chrono::steady_clock;
+	static clk::time_point last, start; static u64 c0; static bool warm;
+	const clk::time_point now = clk::now();
+	const u64 cyc = sh4_sched_now64();
+	auto secs = [](clk::time_point a, clk::time_point b) { return std::chrono::duration<double>(b - a).count(); };
+	if (last.time_since_epoch().count() == 0 || secs(last, now) > 0.25) {	/* first slice, or after a pause / menu */
+		last = start = now; c0 = cyc; warm = false;
+		return;
+	}
+	last = now;
+	const double el = secs(start, now);
+	if (!warm) { if (el >= 10.0) { warm = true; start = now; c0 = cyc; } return; }
+	if (el < 8.0) return;
+	const double speed = (double)(cyc - c0) / SH4_MAIN_CLOCK / el;
+	static const int kLines[] = { 2880, 2160, 1920, 1440, 1080, 960, 720, 480 };
+	int next = 0;
+	for (int l : kLines) if (l < config::RenderResolution) { next = l; break; }
+	if (speed >= 0.92 || next == 0) {
+		AutoQuality = 2;
+		INFO_LOG(INTERPRETER, "SWRAOT: automatic quality done (speed %.0f %%, %d lines)", speed * 100, (int)config::RenderResolution);
+	} else {
+		config::RenderResolution = next;
+		INFO_LOG(INTERPRETER, "SWRAOT: speed %.0f %%: internal resolution down to %d lines", speed * 100, next);
+		os_notify("Calidad automatica / Automatic quality", 6000, ("Va lento: resolucion " + std::to_string(next) + " lineas / Running slow: " + std::to_string(next) + " lines").c_str());
+		warm = false; start = now; c0 = cyc;	/* settle again (10 s), then measure */
+	}
+	SaveSettings();
+}
+
 class Sh4AotExecutor : public Sh4Executor
 {
 	bool told = false;
@@ -313,6 +352,7 @@ public:
 				}
 				ctx->cycle_counter += SH4_TIMESLICE;
 				ws_tick(cpu.cycles);
+				autoq_tick();
 				script_input(cpu.cycles);
 				builder_dump(cpu.pc, cpu.cycles);
 				if (!told && cpu.cycles > 600000000ull) {
