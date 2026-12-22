@@ -23,6 +23,8 @@ typedef struct {
     int pad_mode;       /* gamepad: 0 off, 1 sticks (left/right stick Y = levers), 2 triggers (LT/RT = levers) */
     int lang;           /* interface language: 0 follow Windows, 1 Spanish, 2 English */
     int region;         /* country written to the EEPROM: 0 Japan, 1 USA, 2 Export, 3 Australia, 4 Korea */
+    int gfx;            /* renderer: 0 Vulkan, 1 DirectX 11 (the other one is used if it cannot start) */
+    int auto_quality;   /* 0 off, 1 measure the speed in the next game and lower MSAA / resolution if slow, 2 done */
     int keys[ACT_N];    /* virtual-key codes */
 } Settings;
 

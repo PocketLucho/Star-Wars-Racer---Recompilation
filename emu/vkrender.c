@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define RDUAL_VK
+#include "rdual.h"
+#endif
 #include "vkrender.h"
 #include "shaders/hikaru_vert.h"
 #include "shaders/hikaru_frag.h"
@@ -554,3 +558,6 @@ void vkr_size(int *w, int *h) { *w = V.w; *h = V.h; }
 void vkr_resize(int w, int h) { V.win_w = w; V.win_h = h; V.need_recreate = 1; }
 const char *vkr_device_name(void) { return V.name; }
 void vkr_shutdown(void) { if (V.dev) { vkr_wait(); vkDeviceWaitIdle(V.dev); } }
+#ifndef _WIN32
+int vkr_backend(void) { return VKR_VULKAN; }
+#endif

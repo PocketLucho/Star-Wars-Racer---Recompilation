@@ -1,5 +1,5 @@
-STAR WARS RACER - RECOMP (Windows x64 + Vulkan)
-===============================================
+STAR WARS RACER - RECOMP (Windows x64, Vulkan or DirectX 11)
+============================================================
 Made by Pocket_lucho with Claude.  https://buymeacoffee.com/pocket_lucho
 Source code and licence (GPL v2): https://github.com/PocketLucho/Star-Wars-Racer---Recompilation
 
@@ -30,6 +30,9 @@ Options (F10): language (automatic / espanol / English), internal resolution 1x-
 16:9 widescreen, fullscreen, region (Japan, USA, Export/Europe, Australia, Korea), cheats (unlock
 Ben Quadinaros and Gasgano: on SELECT PODRACER press "previous" from Anakin), lever speed, gamepad
 mode and keys.
+Graphics (arcade): Vulkan or DirectX 11 (if one cannot start the other one is used; DirectX 11 often
+runs better on older Intel graphics). Automatic quality: in the first game it measures the speed and,
+if it runs slow, turns MSAA off and lowers the internal resolution (2x, then 1x).
 Attract sound: F2 > SYSTEM ASSIGNMENTS > ADVERTISE SOUND = ON.
 
 Dreamcast

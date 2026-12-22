@@ -60,6 +60,8 @@ static const struct { const wchar_t *es, *en; } tr_tab[] = {
     { L"1x  (640 x 480, original)", L"1x  (640 x 480, original)" },
     { L"Antialiasing (MSAA):", L"Antialiasing (MSAA):" },
     { L"Desactivado", L"Off" },
+    { L"Gráficos (al reiniciar):", L"Graphics (on restart):" },
+    { L"Ajuste automático: si va lento, baja MSAA y resolución", L"Automatic: if it runs slow, lower MSAA and resolution" },
     { L"Panorámico 16:9 (más campo de visión en 3D; el 2D queda en 4:3)", L"Widescreen 16:9 (wider 3D field of view; 2D stays 4:3)" },
     { L"Pantalla completa al arrancar (F11 cambia y se recuerda)", L"Start in fullscreen (F11 toggles and is remembered)" },
     { L"Juego", L"Game" },
@@ -105,6 +107,7 @@ static const wchar_t *act_labels[ACT_N] = {
 
 void settings_defaults(Settings *s) {
     s->scale = 2; s->wide = 0; s->msaa = 1; s->fullscreen = 0; s->lever_speed = 4; s->pad_mode = 1; s->region = -1; s->lang = 0;
+    s->gfx = 0; s->auto_quality = 1;
     s->keys[ACT_BOTH_UP] = VK_UP;      s->keys[ACT_BOTH_DOWN] = VK_DOWN;
     s->keys[ACT_LEFT_UP] = 'A';        s->keys[ACT_LEFT_DOWN] = 'Z';
     s->keys[ACT_RIGHT_UP] = 'K';       s->keys[ACT_RIGHT_DOWN] = 'M';
@@ -148,6 +151,8 @@ void settings_load(void) {
         else if (!strcmp(key, "lever_speed")) g_set.lever_speed = v;
         else if (!strcmp(key, "gamepad")) g_set.pad_mode = v;
         else if (!strcmp(key, "language")) g_set.lang = v;
+        else if (!strcmp(key, "gfx")) g_set.gfx = v == 1;
+        else if (!strcmp(key, "auto_quality")) g_set.auto_quality = v >= 0 && v <= 2 ? v : 1;
         else for (int i = 0; i < ACT_N; i++) if (!strcmp(key, g_act_names[i]) && v > 0 && v < 256) g_set.keys[i] = v;
     }
     fclose(f);
@@ -161,9 +166,10 @@ void settings_load(void) {
 int settings_save(void) {
     wchar_t p[MAX_PATH]; ini_path(p, MAX_PATH);
     FILE *f = _wfopen(p, L"w"); if (!f) return -1;
-    fprintf(f, "; Star Wars Racer Arcade Recomp - opciones (F10)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n\n"
+    fprintf(f, "; Star Wars Racer Arcade Recomp - opciones (F10)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n"
+               "; gfx: 0 Vulkan, 1 DirectX 11; auto_quality: 0 off, 1 measure in the next game, 2 done\ngfx = %d\nauto_quality = %d\n\n"
                "[controles]\n; lever speed with keys 1..10; gamepad: 0 off, 1 sticks, 2 triggers; language: 0 auto, 1 es, 2 en\nlever_speed = %d\ngamepad = %d\nlanguage = %d\n\n"
-               "[keys]\n; codigos de tecla virtual de Windows\n", g_set.scale, g_set.wide, g_set.msaa, g_set.fullscreen, g_set.lever_speed, g_set.pad_mode, g_set.lang);
+               "[keys]\n; codigos de tecla virtual de Windows\n", g_set.scale, g_set.wide, g_set.msaa, g_set.fullscreen, g_set.gfx, g_set.auto_quality, g_set.lever_speed, g_set.pad_mode, g_set.lang);
     for (int i = 0; i < ACT_N; i++) fprintf(f, "%s = %d\n", g_act_names[i], g_set.keys[i]);
     return fclose(f) == 0 ? 0 : -1;
 }
@@ -191,11 +197,11 @@ static void key_name(int vk, wchar_t *buf, int n) {
 }
 
 /* ---- modal window ---- */
-enum { ID_SCALE = 100, ID_WIDE = 101, ID_MSAA = 102, ID_FULL = 103, ID_REGION = 104, ID_SPEED = 105, ID_PAD = 106, ID_LANG = 107,
+enum { ID_SCALE = 100, ID_WIDE = 101, ID_MSAA = 102, ID_FULL = 103, ID_REGION = 104, ID_SPEED = 105, ID_PAD = 106, ID_LANG = 107, ID_GFX = 108, ID_AUTOQ = 109,
        ID_UNLOCK0 = 110, ID_KEY0 = 200, ID_DEFAULTS = 300, ID_OK = 301, ID_CANCEL = 302 };
 static Settings tmp;
 static int capture = -1, done, accepted;
-static HWND hkey[ACT_N], hscale, hwide, hmsaa, hfull, hregion, hspeed, hpad, hlang, hunlock[CHEAT_N], hnote;
+static HWND hgfx, hautoq, hkey[ACT_N], hscale, hwide, hmsaa, hfull, hregion, hspeed, hpad, hlang, hunlock[CHEAT_N], hnote;
 static const int msaa_vals[4] = { 1, 2, 4, 8 };
 
 static void refresh_keys(void) {
@@ -222,6 +228,9 @@ static LRESULT CALLBACK dlg_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             sel = (int)SendMessageW(hpad, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.pad_mode = sel;
             sel = (int)SendMessageW(hlang, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.lang = sel;
             sel = (int)SendMessageW(hregion, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.region = sel;
+            sel = (int)SendMessageW(hgfx, CB_GETCURSEL, 0, 0); if (sel >= 0) tmp.gfx = sel;
+            if (SendMessageW(hautoq, BM_GETCHECK, 0, 0) == BST_CHECKED) tmp.auto_quality = 1;
+            else if (tmp.auto_quality == 1) tmp.auto_quality = 0;
             tmp.wide = SendMessageW(hwide, BM_GETCHECK, 0, 0) == BST_CHECKED;
             tmp.fullscreen = SendMessageW(hfull, BM_GETCHECK, 0, 0) == BST_CHECKED;
             done = 1; accepted = 1; return 0;
@@ -270,7 +279,7 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
     int region_now = emu_region(); if (region_now < 0 || region_now > 4) region_now = 0;
     tmp.region = region_now;
     HFONT f = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-    int rowh = 25, colw = 450, cw = 2 * colw + 30, ch = 16 + 30 + ACT_N * rowh + 20 + 48 + 20;
+    int rowh = 25, colw = 450, cw = 2 * colw + 30, ch = 16 + 30 + ACT_N * rowh + 20 + 48 + 20 + 50;
     RECT wr = { 0, 0, cw, ch }; AdjustWindowRectEx(&wr, WS_POPUP | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME);
     RECT pr; GetWindowRect(parent, &pr);
     int W = wr.right - wr.left, H = wr.bottom - wr.top;
@@ -278,7 +287,7 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
                              WS_POPUP | WS_CAPTION | WS_SYSMENU, (pr.left + pr.right - W) / 2, (pr.top + pr.bottom - H) / 2, W, H, parent, 0, hi, 0);
     /* left column: video, game, gamepad */
     int x = 10, y = 10, lx = 24, cx = 190, cwid = colw - cx - 10;
-    mk(d, hi, L"BUTTON", TR(L"Vídeo"), BS_GROUPBOX, x, y, colw, 150, -1, f);
+    mk(d, hi, L"BUTTON", TR(L"Vídeo"), BS_GROUPBOX, x, y, colw, 206, -1, f);
     mk(d, hi, L"STATIC", TR(L"Resolución interna:"), 0, lx, y + 26, 160, 20, -1, f);
     { const wchar_t *sc[8] = { L"1x  (640 x 480, original)", L"2x  (1280 x 960)", L"3x  (1920 x 1440)", L"4x  (2560 x 1920)",
                                L"5x  (3200 x 2400)", L"6x  (3840 x 2880)", L"7x  (4480 x 3360)", L"8x  (5120 x 3840)" };
@@ -290,7 +299,12 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
     SendMessageW(hwide, BM_SETCHECK, tmp.wide ? BST_CHECKED : BST_UNCHECKED, 0);
     hfull = mk(d, hi, L"BUTTON", TR(L"Pantalla completa al arrancar (F11 cambia y se recuerda)"), BS_AUTOCHECKBOX | WS_TABSTOP, lx, y + 112, colw - 30, 22, ID_FULL, f);
     SendMessageW(hfull, BM_SETCHECK, tmp.fullscreen ? BST_CHECKED : BST_UNCHECKED, 0);
-    y += 160;
+    mk(d, hi, L"STATIC", TR(L"Gráficos (al reiniciar):"), 0, lx, y + 146, 160, 20, -1, f);
+    { const wchar_t *gx[2] = { L"Vulkan", L"DirectX 11" };
+      hgfx = combo(d, hi, cx, y + 142, cwid, ID_GFX, f, gx, 2, tmp.gfx); }
+    hautoq = mk(d, hi, L"BUTTON", TR(L"Ajuste automático: si va lento, baja MSAA y resolución"), BS_AUTOCHECKBOX | WS_TABSTOP, lx, y + 172, colw - 30, 22, ID_AUTOQ, f);
+    SendMessageW(hautoq, BM_SETCHECK, tmp.auto_quality == 1 ? BST_CHECKED : BST_UNCHECKED, 0);
+    y += 216;
     mk(d, hi, L"BUTTON", TR(L"Juego"), BS_GROUPBOX, x, y, colw, 150, -1, f);
     mk(d, hi, L"STATIC", TR(L"País / región:"), 0, lx, y + 26, 160, 20, -1, f);
     hregion = combo(d, hi, cx, y + 22, cwid, ID_REGION, f, g_region_names, 5, tmp.region);
@@ -349,6 +363,7 @@ int settings_dialog(HINSTANCE hi, HWND parent, int *restart) {
     if (restart) *restart = 0;
     if (accepted) {
         if (tmp.region != region_now) { emu_set_region(tmp.region); if (restart) *restart = 1; }
+        if (tmp.gfx != g_set.gfx && restart) *restart = 1;   /* the other renderer: start again */
         tmp.region = -1;
         g_set = tmp;
         if (settings_save() != 0) {

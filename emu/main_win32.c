@@ -16,6 +16,7 @@
 #include "vkrender.h"
 #include "settings_win32.h"
 #include "swrender.h"
+#include "autoq.h"
 #include <wchar.h>
 
 int gfx_vk_start(const VkrConfig *cfg);
@@ -233,11 +234,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     c.logpath = getenv("SWR_LOG") ? "hikaru.log" : 0;
     emu_init(&c);
     nv_load();
-    VkrConfig vc = { 0 }; vc.scale = getenv("SWR_SCALE") ? atoi(getenv("SWR_SCALE")) : g_set.scale; vc.vsync = 0; vc.wide = g_set.wide; vc.msaa = g_set.msaa;
+    VkrConfig vc = { 0 }; vc.scale = getenv("SWR_SCALE") ? atoi(getenv("SWR_SCALE")) : g_set.scale; vc.vsync = 0; vc.wide = g_set.wide; vc.msaa = g_set.msaa; vc.backend = g_set.gfx;
     vc.win32_hinstance = hi; vc.win32_hwnd = hwnd;
     { RECT cr; GetClientRect(hwnd, &cr); vkr_resize(cr.right, cr.bottom); }
     if (gfx_vk_start(&vc)) {
-        MessageBoxW(hwnd, T2(L"No se pudo inicializar Vulkan.\nActualiza el driver de la tarjeta gráfica.", L"Vulkan could not be initialised.\nUpdate your graphics driver."), L"Star Wars Racer Arcade - Recomp", MB_ICONERROR);
+        MessageBoxW(hwnd, T2(L"No se pudo inicializar Vulkan ni DirectX 11.\nActualiza el driver de la tarjeta gráfica.", L"Neither Vulkan nor DirectX 11 could be initialised.\nUpdate your graphics driver."), L"Star Wars Racer Arcade - Recomp", MB_ICONERROR);
         return 1;
     }
     { RECT cr; GetClientRect(hwnd, &cr); vkr_resize(cr.right, cr.bottom); }
@@ -247,11 +248,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
     timeBeginPeriod(1);
     audio_init();
     const double frame_s = 1.0 / 60.0; double next = 0; long frames = 0; double fps_t = 0; long fps_n = 0;
+    AutoQ aq = { 0 };
     while (running) {
         MSG msg;
         while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessage(&msg); }
         if (want_settings) {                         /* F10: game paused while the window is open */
-            want_settings = 0;
+            want_settings = 0; autoq_reset(&aq);
             if (audio_on) waveOutPause(wo);
             int restart = 0;
             if (settings_dialog(hi, hwnd, &restart)) {
@@ -274,7 +276,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
         }
         static int was_paused;
         if (paused) {                                /* P: pause (audio stopped, last image stays) */
-            if (!was_paused) { was_paused = 1; if (audio_on) waveOutPause(wo); SetWindowTextW(hwnd, T2(L"Star Wars Racer Arcade - Recomp   [PAUSA]   P: continuar", L"Star Wars Racer Arcade - Recomp   [PAUSED]   P: resume")); }
+            if (!was_paused) { was_paused = 1; autoq_reset(&aq); if (audio_on) waveOutPause(wo); SetWindowTextW(hwnd, T2(L"Star Wars Racer Arcade - Recomp   [PAUSA]   P: continuar", L"Star Wars Racer Arcade - Recomp   [PAUSED]   P: resume")); }
             Sleep(15);
             continue;
         }
@@ -291,6 +293,15 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
         frames++; fps_n++;
         QueryPerformanceCounter(&now);
         double t = (double)(now.QuadPart - t0.QuadPart) / freq.QuadPart;
+        if (emu_block_count() > 0) {
+            int sc = g_set.scale, ms = g_set.msaa, r = autoq_tick(&aq, &g_set.auto_quality, t, &sc, &ms);
+            if (r == 1) {
+                g_set.scale = sc; g_set.msaa = ms; vkr_reconfigure(g_set.scale, g_set.wide, g_set.msaa); settings_save();
+                snprintf(status_msg, sizeof status_msg, T2("Va lento: calidad bajada (resolución %dx, MSAA %s); F10 para cambiarla",
+                         "Running slow: quality lowered (resolution %dx, MSAA %s); F10 to change it"), g_set.scale, g_set.msaa > 1 ? "2x+" : "off");
+                QueryPerformanceCounter(&now); next = (double)(now.QuadPart - t0.QuadPart) / freq.QuadPart;
+            } else if (r == 2) settings_save();
+        }
         next += frame_s;
         if (next > t) { DWORD ms = (DWORD)((next - t) * 1000.0); if (ms) Sleep(ms); }
         else if (t - next > 0.25) next = t;          /* too slow: don't try to catch up forever */

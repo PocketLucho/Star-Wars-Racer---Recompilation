@@ -17,7 +17,10 @@ typedef struct {
     int (*create_surface)(void *instance, void *user, void *surface_out);
     void *surface_user;
     int msaa;               /* antialiasing samples: 0/1 off, 2, 4, 8 (clamped to what the GPU supports) */
+    int backend;            /* Windows: VKR_VULKAN or VKR_D3D11 (the other one is tried if it cannot start) */
 } VkrConfig;
+enum { VKR_VULKAN = 0, VKR_D3D11 = 1 };
+int  vkr_backend(void);                        /* the renderer that started */
 
 int  vkr_init(const VkrConfig *cfg);           /* 0 = ok */
 void vkr_texram_upload(const uint8_t *texram_hw);   /* 8 MB, linear 16-bit texels */

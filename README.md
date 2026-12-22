@@ -22,7 +22,7 @@ If you want to support me: https://buymeacoffee.com/pocket_lucho
   `epr-23400a.ic94` inside), and/or
 * your own image of the Dreamcast game, PAL version T-23001D-50 (`.chd` or `.gdi`).
 * Windows 10/11 64-bit, or Linux x86_64 (glibc 2.35+: SteamOS 3, Ubuntu 22.04 or later, Fedora, Arch...), with a
-  Vulkan 1.1 driver.
+  Vulkan 1.1 driver (on Windows the arcade engine can also use DirectX 11).
 
 **Neither this repository nor the released packages contain any code, graphics, sound or BIOS of the games.**
 The recompiled code is generated on your PC from your own files.

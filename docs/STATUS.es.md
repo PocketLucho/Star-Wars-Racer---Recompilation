@@ -37,3 +37,7 @@ el usuario.
     libcurl/libao/OpenMP y con modo portátil, constructor sin `make` que descarga Zig si no hay compilador,
     lanzadores `StarWarsRacer.sh` / `StarWarsRacer-DC.sh` para Steam, CI con comprobación en Arch Linux y
     publicación de versiones.
+18. DirectX 11 para la recreativa en Windows (Opciones > Gráficos: Vulkan o DirectX 11; si uno no arranca se
+    usa el otro) y ajuste automático de calidad para equipos lentos (primera partida: por debajo de 55 FPS quita
+    el MSAA y baja la resolución interna a 2x y después a 1x), también en Linux / Steam Deck. DirectX 11 sin
+    probar en ejecución por el autor del código (compilado en cruzado; HLSL comprobado con glslang).

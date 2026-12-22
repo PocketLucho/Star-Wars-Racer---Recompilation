@@ -19,6 +19,7 @@
 #include "vkrender.h"
 #include "swrender.h"
 #include "osd.h"
+#include "autoq.h"
 
 int gfx_vk_start(const VkrConfig *cfg);
 void gfx_vk_redraw(const uint16_t *lay, uint32_t ena, uint32_t direct);
@@ -29,7 +30,7 @@ enum { ACT_BOTH_UP, ACT_BOTH_DOWN, ACT_LEFT_UP, ACT_LEFT_DOWN, ACT_RIGHT_UP, ACT
        ACT_SEL_PREV, ACT_SEL_NEXT, ACT_BOOST, ACT_START, ACT_COIN, ACT_TEST, ACT_SERVICE, ACT_PAUSE, ACT_N };
 static const char *act_names[ACT_N] = { "both_up", "both_down", "left_up", "left_down", "right_up", "right_down",
     "steer_left", "steer_right", "select_prev", "select_next", "boost", "start", "coin", "test", "service", "pause" };
-static struct { int scale, wide, msaa, fullscreen, lever_speed, pad_mode, lang; int keys[ACT_N]; } S;
+static struct { int scale, wide, msaa, fullscreen, lever_speed, pad_mode, lang, auto_quality; int keys[ACT_N]; } S;
 /* interface language: 0 = from the environment (LANG / LC_ALL starting with "es" = Spanish), 1 Spanish, 2 English */
 static int lang_en(void) {
     if (S.lang == 1) return 0;
@@ -41,7 +42,7 @@ static int lang_en(void) {
 static char cfg_dir[PATH_MAX];
 
 static void settings_defaults(void) {
-    S.scale = 2; S.wide = 0; S.msaa = 1; S.fullscreen = 0; S.lever_speed = 4; S.pad_mode = 1;
+    S.scale = 2; S.wide = 0; S.msaa = 1; S.fullscreen = 0; S.lever_speed = 4; S.pad_mode = 1; S.auto_quality = 1;
     /* SteamOS (Steam Deck, Legion Go S... in Game Mode): full screen and 16:9 by default */
     if (getenv("SteamDeck") || getenv("SteamGamepadUI") || getenv("SteamOS")) { S.fullscreen = 1; S.wide = 1; }
     int k[ACT_N] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_A, SDL_SCANCODE_Z, SDL_SCANCODE_K, SDL_SCANCODE_M,
@@ -72,6 +73,7 @@ static void settings_load(void) {
         if (!strcmp(key, "scale")) S.scale = v; else if (!strcmp(key, "widescreen")) S.wide = !!v;
         else if (!strcmp(key, "msaa")) S.msaa = v; else if (!strcmp(key, "fullscreen")) S.fullscreen = !!v;
         else if (!strcmp(key, "lever_speed")) S.lever_speed = v; else if (!strcmp(key, "gamepad")) S.pad_mode = v; else if (!strcmp(key, "language")) S.lang = v;
+        else if (!strcmp(key, "auto_quality")) S.auto_quality = v >= 0 && v <= 2 ? v : 1;
         else for (int i = 0; i < ACT_N; i++) if (!strcmp(key, act_names[i]) && v > 0 && v < SDL_NUM_SCANCODES) S.keys[i] = v;
     }
     fclose(f);
@@ -84,9 +86,10 @@ static void settings_load(void) {
 static void settings_save(void) {
     char p[PATH_MAX + 32]; snprintf(p, sizeof p, "%s/swracer.ini", cfg_dir);
     FILE *f = fopen(p, "w"); if (!f) return;
-    fprintf(f, "; Star Wars Racer Arcade Recomp (Linux) - opciones (F10 / L3+R3)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n\n"
+    fprintf(f, "; Star Wars Racer Arcade Recomp (Linux) - opciones (F10 / L3+R3)\n[video]\nscale = %d\nwidescreen = %d\nmsaa = %d\nfullscreen = %d\n"
+               "; auto_quality: 0 off, 1 measure the speed in the next game (slow: lower MSAA / resolution), 2 done\nauto_quality = %d\n\n"
                "[controles]\n; lever speed 1..10; gamepad: 0 off, 1 sticks, 2 triggers; language: 0 auto, 1 es, 2 en\nlever_speed = %d\ngamepad = %d\nlanguage = %d\n\n"
-               "[keys]\n; SDL scancodes (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n", S.scale, S.wide, S.msaa, S.fullscreen, S.lever_speed, S.pad_mode, S.lang);
+               "[keys]\n; SDL scancodes (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n", S.scale, S.wide, S.msaa, S.fullscreen, S.auto_quality, S.lever_speed, S.pad_mode, S.lang);
     for (int i = 0; i < ACT_N; i++) fprintf(f, "%s = %d\n", act_names[i], S.keys[i]);
     fclose(f);
 }
@@ -319,6 +322,8 @@ int main(int argc, char **argv) {
     open_pad(); audio_init();
     Uint64 freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
     double next = 0, fps_t = 0; long frames = 0, fps_n = 0;
+    AutoQ autoq = { 0 };
+    const int autoq_off = getenv("SWR_AUTOMENU") || getenv("SWR_AUTOQUIT") || getenv("SWR_SCALE");   /* tests */
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -355,7 +360,7 @@ int main(int argc, char **argv) {
             if (menu_open) menu_draw();
             else { static uint16_t lay[640 * 960]; uint32_t ena = (uint32_t)gpu_layers(lay), dir = (uint32_t)gpu_layers_direct();
                    osd_banner(lay, &ena, &dir, T2("PAUSA  (P para continuar)", "PAUSED  (P to resume)")); gfx_vk_redraw(lay, ena, dir); }
-            SDL_Delay(16);
+            SDL_Delay(16); autoq_reset(&autoq);
             next = (double)(SDL_GetPerformanceCounter() - t0) / freq; aud_r = g_aud_w;
             continue;
         }
@@ -369,6 +374,13 @@ int main(int argc, char **argv) {
         if (frames % 300 == 299 && emu_nv_dirty()) nv_save();
         frames++; fps_n++;
         double t = (double)(SDL_GetPerformanceCounter() - t0) / freq;
+        if (emu_block_count() > 0 && !autoq_off) {
+            int r = autoq_tick(&autoq, &S.auto_quality, t, &S.scale, &S.msaa);
+            if (r == 1) { vkr_reconfigure(S.scale, S.wide, S.msaa); settings_save();
+                          status(T2("Va lento: calidad bajada (F10 para cambiarla)", "Running slow: quality lowered (F10 to change it)"));
+                          next = (double)(SDL_GetPerformanceCounter() - t0) / freq; }
+            else if (r == 2) settings_save();
+        }
         next += 1.0 / 60.0;
         if (next > t) SDL_Delay((Uint32)((next - t) * 1000.0)); else if (t - next > 0.25) next = t;
         if (t - fps_t >= 1.0) {

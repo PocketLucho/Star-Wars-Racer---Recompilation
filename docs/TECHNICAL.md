@@ -49,6 +49,15 @@ the addresses (not the bytes) to the seed files.
 * Vulkan (`vkrender.c`, through volk): the TEXRAM is bound as it is (R16_UINT) and decoded, wrapped,
   mip-mapped and filtered in the fragment shader; reversed depth; the 2D layers of the Eurasia chip are
   composed over or under the 3D by coverage.
+* Direct3D 11 (`d3drender.c`, Windows): the same algorithm behind the same `vkr_*` interface. `rdual.c`
+  picks Vulkan or Direct3D 11 at start (`gfx` in swracer.ini) and falls back to the other one when it cannot
+  start (`vkrender.c` is compiled with its functions renamed to `vkv_*` through `rdual.h`). Feature level
+  11_0, HLSL compiled at start with the system's d3dcompiler_47.dll; the vertex shader negates y (Vulkan's clip
+  space is y down), MSAA through ResolveSubresource, flip-discard swap chain with tearing (or the older discard
+  model). The HLSL is checked on Linux with glslang's HLSL front end.
+* Automatic quality (`autoq.h`, both frontends): in the first game with recompiled code, 480 frames are measured
+  after 600 of warm-up; below 55 FPS MSAA goes off and the internal resolution down to 2x, then 1x
+  (`auto_quality` in the ini: 1 measuring, 2 done, 0 off).
 * Framebuffer blender (command 181: bit 24 enable, bits 16-23 rate): the 3D picture of the frame before is
   mixed over the new one before the 2D layers, `new = kept*k + drawn*(1-k)`. The game uses it while boosting.
 
