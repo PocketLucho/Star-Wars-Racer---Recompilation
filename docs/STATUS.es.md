@@ -6,9 +6,8 @@
 ajustes guardados, sonido de las dos AICA, capas 2D, iluminación, niebla, polvo, destellos y desenfoque del turbo.
 Pendiente: brillos especulares, efectos DSP del audio (reverb), juego en red entre muebles.
 
-**Dreamcast (PAL)**: jugable sobre Flycast con nuestro núcleo SH-4; panorámico por gancho de cámara.
-Pendiente: los marcadores 2D salen estirados en panorámico; un arco azul en el cielo durante el vuelo previo a
-la carrera.
+**Dreamcast (PAL)**: jugable sobre la base común, sin Flycast; panorámico por gancho de cámara.
+Pendiente: los marcadores 2D salen estirados en panorámico; sin juego en red.
 
 No probado por el autor del código en Windows real: los binarios de Windows se compilan en cruzado y los prueba
 el usuario.
@@ -45,3 +44,9 @@ el usuario.
     Flycast ya trae DirectX 9 y 11; se añade el ajuste automático (`swr.AutoQuality` en emu.cfg): compara el
     tiempo emulado con el real y, por debajo del 92 %, baja la resolución interna un paso cada vez (probado con
     el intérprete en llvmpipe: 960 -> 480 líneas).
+20. Todo en la base común: un solo programa para los dos juegos, con su lanzador, menú de pausa, estados guardados,
+    controles y actualizador. Dreamcast deja Flycast y pasa al entorno de la base (disco, BIOS simulada, mando y
+    tarjeta de memoria, con los mismos archivos de guardado). La recreativa conserva su motor (`emu/`), que ahora dibuja
+    con OpenGL, Vulkan o DirectX 11 en la ventana de la base; desaparecen sus frontends y el lanzador aparte.
+    Corregido el error SOLENOID ERR al llegar a la meta (el electroimán del botón BOOST no se simulaba) y las
+    palancas, que iban al revés (en reposo aceleraban a fondo).

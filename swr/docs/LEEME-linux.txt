@@ -1,0 +1,52 @@
+STAR WARS RACER - RECOMP (Linux x86_64 / SteamOS)
+=================================================
+Hecho por Pocket_lucho con Claude.  https://buymeacoffee.com/pocket_lucho
+Codigo fuente y licencia (GPL v2): https://github.com/PocketLucho/Star-Wars-Racer---Recompilation
+
+Los dos juegos en un solo programa: Star Wars Racer Arcade (Sega Hikaru) y Star Wars Episode I
+Racer (Dreamcast). En el lanzador, izquierda / derecha cambia de juego.
+
+Este paquete NO contiene codigo, graficos, sonido ni BIOS de los juegos.
+
+Primeros pasos
+--------------
+1. Copia tus archivos (los dos juegos o solo uno):
+   - Recreativa: tu romset de MAME podrace.zip (o swracer.zip) en la carpeta "roms". La BIOS de
+     Hikaru (epr-23400a.ic94) puede ir dentro de ese zip o en hikaru.zip, al lado.
+   - Dreamcast: tu imagen PAL T-23001D-50 (.chd, o .gdi con sus pistas) en la carpeta "dreamcast".
+     No hace falta la BIOS de la consola.
+2. Ejecuta ./build_game.sh una vez. Traduce el programa de cada juego a C++ y lo compila en
+   libswr_game.so y libswrdc_game.so (unos minutos). Si no hay compilador (SteamOS) descarga uno
+   portatil (Zig, 45 MB) en builder/tools; no hace falta root.
+3. Ejecuta ./StarWarsRacer.sh (en SteamOS, anadelo a Steam como juego que no es de Steam).
+Esos .so salen de TU copia del juego: son para uso personal, no los distribuyas.
+
+Actualizar desde una version anterior
+-------------------------------------
+Descomprime encima y ejecuta ./build_game.sh una vez: el modulo de Dreamcast de las versiones
+con Flycast no sirve. Se conservan tus partidas: la tarjeta de memoria de Dreamcast (data) y los
+ajustes y records de la recreativa (swracer.nv, que pasa a la carpeta data).
+Ya no se usan y puedes borrarlos: swracer, swracer-dc, StarWarsRacer-DC.sh, swracer.ini y emu.cfg.
+
+Menus
+-----
+Esc o Tab (Back + Start o el boton central en el mando) abre el menu de pausa: guardar y cargar
+partida, ajustes, trucos, reiniciar y salir. F11 pantalla completa.
+Ajustes > Video: resolucion interna, panoramico 16:9, FXAA, OpenGL / Vulkan, FPS.
+Ajustes > Opciones: lo propio de cada juego (MSAA, palancas, volumen de musica y efectos y pais en
+la recreativa; idioma en Dreamcast).
+Ajustes > Controles: todas las teclas y botones se pueden cambiar.
+
+Recreativa: controles por defecto
+---------------------------------
+  5 moneda (Back)    Intro start y confirmar (Start)    Espacio BOOST (A)
+  Arriba / Abajo: las dos palancas, adelante acelera    A/Z izquierda    K/M derecha
+  Izquierda / Derecha: girar; en los menus, elegir (LB / RB)
+  F2 test, F3 servicio
+  Mando: cada stick es una palanca, o gatillos + stick izquierdo (Ajustes > Opciones).
+Trucos: Ben Quadinaros y Gasgano salen en SELECT PODRACER pulsando "anterior" desde Anakin.
+
+Dreamcast: controles por defecto
+--------------------------------
+  Z X C V = A B X Y    A / S gatillos L y R    Intro start    flechas = cruceta
+  Mando: los mismos botones; el stick izquierdo y los gatillos son analogicos.

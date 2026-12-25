@@ -66,6 +66,7 @@ constexpr Profile make()
 	p.titleSubtitle = "Sega / LucasArts, 2000";
 	p.boardName = "SEGA HIKARU";
 	p.romZip = "podrace.zip";
+	p.romZipAlt = "swracer.zip";
 	p.biosZip = "hikaru.zip";
 	p.cheats = kCheats;
 	p.cheatCount = (int)std::size(kCheats);

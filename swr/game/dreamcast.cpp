@@ -3,7 +3,14 @@
 #include "libretro.h"
 #include <SDL_gamecontroller.h>
 #include <SDL_scancode.h>
+#include "hw/sh4/sh4_if.h"
+#include "hw/sh4/sh4_mem.h"
+#include "hw/sh4/sh4_sched.h"
+#include <atomic>
+#include <cstring>
 #include <iterator>
+
+extern u32 aot_hook_pc, aot_hook_pc2;	// runHook runs after the block at that address (0xFFFFFFFF: none)
 
 namespace {
 using namespace vnba::game;
@@ -20,6 +27,43 @@ void console(DreamcastSettings& s)
 	static const int code[] = { 0, 1, 3, 2, 4, 5 };	// the console's numbers
 	const int o = option(OPT_LANGUAGE);
 	s.language = o > 0 ? code[o] : menusInSpanish() ? 4 : 1;
+}
+
+// ---- widescreen
+// The camera function at 8C0872B4 (r14 = camera) works out the frustum from the horizontal field of view
+// (+0x134) and the viewport's aspect, kept at @(0x28,r15): first the vertical angle, then top = near * tan, then
+// right = top * aspect. The hook runs between the two and widens the aspect by 4/3: more world at the sides,
+// the same height. The picture is shown 16:9 only while that camera is in use (the videos are 4:3).
+constexpr u32 kCameraBlock = 0x8C087336;
+std::atomic<u64> cameraAt { 0 };	// when a full-screen camera was last set up
+
+void patches(Widescreen mode)
+{
+	aot_hook_pc = mode == Widescreen::Off ? 0xFFFFFFFF : kCameraBlock;
+	cameraAt = 0;
+}
+float readFloat(u32 a) { u32 v = ReadMem32_nommu(a); float f; memcpy(&f, &v, 4); return f; }
+void hook(uint32_t pc, Sh4Context *ctx)
+{
+	if (pc != kCameraBlock || ReadMem32_nommu(0x8C0872B4) != 0xFFEBFFFB || ReadMem32_nommu(0x8C0874C8) != 0x138)
+		return;	// not that code
+	const u32 cam = ctx->r[14], aspectAt = ctx->r[15] + 0x28;
+	if ((cam & 0x1F000000) != 0x0C000000 || (aspectAt & 0x1F000000) != 0x0C000000)
+		return;
+	const int w = (int)ReadMem32_nommu(cam + 40) - (int)ReadMem32_nommu(cam + 32), h = (int)ReadMem32_nommu(cam + 44) - (int)ReadMem32_nommu(cam + 36);
+	const float aspect = readFloat(aspectAt);
+	if (w < 560 || h < 400 || !(aspect > 0.5f && aspect < 3.f))
+		return;	// a small view (the map, a mirror)
+	const float wide = aspect * (4.f / 3.f);
+	u32 v;
+	memcpy(&v, &wide, 4);
+	WriteMem32_nommu(aspectAt, v);
+	cameraAt = sh4_sched_now64();
+}
+bool wideNow()
+{
+	const u64 at = cameraAt, now = sh4_sched_now64();
+	return at != 0 && (now < at || now - at < 20 * 3333333ull);	// a third of a second
 }
 
 constexpr Control kControls[] = {
@@ -59,6 +103,10 @@ constexpr Profile make()
 	p.controls = kControls;
 	p.controlCount = (int)std::size(kControls);
 	p.analogSticks = true;
+	p.widescreen = true;
+	p.applyPatches = patches;
+	p.runHook = hook;
+	p.wideNow = wideNow;
 	p.hidden = HideOnline | HideRegion;
 	return p;
 }

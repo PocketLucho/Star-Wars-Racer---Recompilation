@@ -31,26 +31,13 @@ libswrdc_game.so
 *.dll
 *.so
 *.log
-/emu/win64/
 /emu/hikaru_run
-/emu/hikaru_aot
-/emu/hikaru_aot_vk
-/emu/swracer
 /emu/cpview
-/emu/vkframes/
 /emu/frames/
-/emu/capturas/
-/tools/bin/
-/tools/blockgen
 __pycache__/
 *.png
 !/icons/*.png
 *.ppm
 *.wav
 
-# fetched dependencies (third_party/fetch_deps.sh, dreamcast/setup.sh)
-/third_party/Vulkan-Headers
-/third_party/SDL2
-/dreamcast/flycast/
-/build-linux/
-/build-windows/
+/build*/

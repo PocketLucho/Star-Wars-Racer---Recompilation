@@ -4,15 +4,14 @@
 
 | Folder | What |
 |---|---|
-| `emu/` | The Hikaru machine and the SH-4 core (C). Frontends: `main_win32.c` (Windows), `main_sdl.c` (Linux / Steam Deck), `main_cli.c` (headless tests), `launcher_win32.c`. |
-| `tools/` | `blockgen.c` (block generator; `blockgen.py` is the reference it was ported from and produces identical output), generators of the opcode tables, analysis scripts. |
-| `builder/` | What the user runs: `build_game.ps1`, makefiles, `sdk/` (the headers and generator the module is compiled with) and `seeds_*.txt` (entry addresses only). |
-| `package/` | What sits at the root of a released package: `windows/` (bat, LEEME, launcher.ini, emu.cfg), `linux/` (`build_game.sh`, `StarWarsRacer.sh`, `StarWarsRacer-DC.sh`, LEEME/README). |
-| `tools/package_*.sh` | Build the release packages (also used by CI, `.github/workflows`). |
-| `dreamcast/` | Flycast patch (`flycast-swraot.patch`, pinned commit in `setup.sh`), the executor (`swraot/`), `chd2gd.c`. |
-| `icons/` | Original icons and the script that draws them. |
+| `base/` | Submodule: the common base (program, menus, controls, save states, updater, graphics presentation, builder and packaging templates, and the runtime that is the Dreamcast). See its README. |
+| `swr/` | What this game tells the base: `game.env` (names), `game/` (the two profiles: `arcade.cpp`, `dreamcast.cpp`), `game.cmake` (links the arcade engine), `package.sh`, seeds (entry addresses only), icon and package docs. |
+| `emu/` | The arcade's engine (C): the Hikaru machine and its SH-4 core. `machine.cpp` is its side of the base's `vnba::game::Machine`; `render_gl.c`, `render_vk.c`, `render_d3d11.c` draw on the program's window; `blockgen.c` is the block generator; `main_cli.c` a runner for tests (`make -C emu hikaru_run`). |
+| `tools/` | Generators of the opcode tables and of the OpenGL shaders, analysis scripts. |
 
-## Block recompilation
+## Block recompilation (arcade)
+
+The Dreamcast game uses the base's generator; this is the arcade's own.
 
 * `blockgen` decodes basic blocks from a RAM image starting at the seed addresses and follows static
   branches. Each block becomes `B_<pc>_<fnv1a>(Cpu*)`, built from the same `SEM_OP_*` macros the interpreter
@@ -24,19 +23,15 @@
 
 ## Game module
 
-The engines link `blk_stub.c` (an empty table). At start they load `swr_game.dll` / `libswr_game.so`
-(`swrdc_game.*` for Dreamcast) from their own folder (`blk_module.c`): the module exports
-`swr_module_init(const SwrHost*)` and returns `SwrModule{abi, cpu_size, machine, table, count}`. The blocks
-reach memory through the function pointers in `SwrHost` (`swrmod.h`). ABI number, `sizeof(Cpu)` and machine
-name are checked; anything else means "no module" and the interpreter is used.
+The program loads `swr_game.dll` / `libswr_game.so` (`blk_module.c`): it exports `swr_module_init(const SwrHost*)` and
+returns `SwrModule{abi, cpu_size, machine, table, count}`. The blocks reach memory through the function pointers in
+`SwrHost` (`swrmod.h`). ABI number, `sizeof(Cpu)` and machine name are checked.
 
-The builder runs the engine with `SWR_BUILDER_DUMP=<dir>` (arcade: 3000 frames headless on the interpreter,
-then `ram_master.bin` / `ram_slave.bin`) or `SWRAOT_BUILDER_DUMP=<dir>` (Dreamcast: `ram_dc.bin` when the
-game program first runs at 8C010000), feeds the images and the seeds to `blockgen`, compiles the result and
-deletes every intermediate file.
+The builder runs the program with `VNBA_TITLE=swr VNBA_GENERATE=<dir>`: `machine.cpp` runs 3000 frames on the
+interpreter and `blockgen.c` writes `aot_gen_*.cpp` from the RAM of both CPUs and the seeds. They are compiled with the
+headers in `builder/sdk_swr` and `blk_module_game.cpp`, then deleted. `swrdc_game.*` is the base's kind of module.
 
-To extend coverage: play with `SWR_LOG`/`-misses` (arcade) or look at `swraot_misses.txt` (Dreamcast) and add
-the addresses (not the bytes) to the seed files.
+To extend coverage: `hikaru_run -misses <file>` and add the addresses (not the bytes) to `swr/seeds_swr.txt`.
 
 ## Hikaru
 
@@ -46,40 +41,23 @@ the addresses (not the bytes) to the seed files.
 * Sound: two AICA, each with an ARM7 running Sega's driver. AICA 1 effects, AICA 2 music.
 * Command processor (`hikaru_cp.c`): viewports, model matrices, materials, texheads, lightsets, meshes.
   `hikaru_gfx.c` turns its output into clip-space vertices with per-vertex lighting and fog.
-* Vulkan (`vkrender.c`, through volk): the TEXRAM is bound as it is (R16_UINT) and decoded, wrapped,
-  mip-mapped and filtered in the fragment shader; reversed depth; the 2D layers of the Eurasia chip are
-  composed over or under the 3D by coverage.
-* Direct3D 11 (`d3drender.c`, Windows): the same algorithm behind the same `vkr_*` interface. `rdual.c`
-  picks Vulkan or Direct3D 11 at start (`gfx` in swracer.ini) and falls back to the other one when it cannot
-  start (`vkrender.c` is compiled with its functions renamed to `vkv_*` through `rdual.h`). Feature level
-  11_0, HLSL compiled at start with the system's d3dcompiler_47.dll; the vertex shader negates y (Vulkan's clip
-  space is y down), MSAA through ResolveSubresource, flip-discard swap chain with tearing (or the older discard
-  model). The HLSL is checked on Linux with glslang's HLSL front end.
-* Automatic quality (`autoq.h`, both frontends): in the first game with recompiled code, 480 frames are measured
-  after 600 of warm-up; below 55 FPS MSAA goes off and the internal resolution down to 2x, then 1x
-  (`auto_quality` in the ini: 1 measuring, 2 done, 0 off).
+* Renderers (`render.h`), all on the window and device of the base's program: the TEXRAM is bound as it is (R16_UINT)
+  and decoded, wrapped, mip-mapped and filtered in the fragment shader; reversed 32-bit depth; MSAA; the 2D layers of
+  the Eurasia chip are composed over or under the 3D by coverage. OpenGL 4.3 uses the Vulkan shaders converted by
+  `tools/gl_shaders.py` (clip space y down, depth 0..1 through glClipControl when there is one). The HLSL is checked
+  on Linux with glslang's HLSL front end. OpenGL and Vulkan give the same picture (compared frame by frame).
+* Levers: analog channels 0 and 1, 0x4000 = all the way forward (full throttle), 0xC000 = all the way back.
+* BOOST button: JVS output 0x08 feeds a solenoid that holds the button down once pressed. The game checks it: without
+  it, it counts a failure in every race with a boost and ends up showing SOLENOID ERR at the finish (`mie.c`).
+* Save states (`state.c`): the whole machine, deflated. The cabinet's memory (`data/swracer.nv`) is left out of what a
+  state brings back.
 * Framebuffer blender (command 181: bit 24 enable, bits 16-23 rate): the 3D picture of the frame before is
   mixed over the new one before the 2D layers, `new = kept*k + drawn*(1-k)`. The game uses it while boosting.
 
 ## Dreamcast
 
-`swraot_executor.cpp` implements Flycast's `Sh4Executor` with our core: registers are mirrored once per time
-slice, exceptions and interrupts stay Flycast's. Widescreen: a hook at the function that builds the camera
-(8C0872B4, PAL) widens the field of view and the aspect for its duration.
-
-## Portable Linux / SteamOS package
-
-* `swracer` links SDL2 statically (built from `third_party/SDL2`); SDL loads X11/Wayland, PipeWire/PulseAudio/ALSA
-  at run time. `swracer-dc` is Flycast built with bundled SDL and libzip, no libcurl (`SWR_NO_CURL`), no libao or
-  OpenMP, static libstdc++/libgcc. `tools/package_linux.sh` refuses binaries that need any library outside a
-  short allow-list (libc, libm, libz, libzstd, libpng16, GL/EGL, udev, pulse, asound...). Built on Ubuntu 22.04
-  (glibc 2.35 baseline).
-* With an `emu.cfg` next to `swracer-dc`, Flycast keeps its configuration, saves and data in the program's folder
-  (portable mode, as on Windows) and finds the disc in `dreamcast/`.
-* `build_game.sh` needs no `make`: it compiles with `xargs -P`. Without a working C compiler it downloads Zig 0.13.0
-  (pinned SHA-256) into `builder/tools` and builds the module for glibc 2.28.
-* `StarWarsRacer.sh` / `StarWarsRacer-DC.sh` are the entries for Steam (non-Steam game): they run the builder in a
-  terminal if the module is missing, log to `swracer.log` / `swracer-dc.log` and show errors in a window
-  (kdialog / zenity). In SteamOS (`SteamDeck` / `SteamGamepadUI` set) the arcade game starts fullscreen in 16:9.
-* CI (`steamos` job): an Arch Linux container with only runtime libraries checks that both engines load and that
-  the builder bootstraps Zig and builds a module (`tools/make_test_gen.sh`, synthetic blocks).
+The base's `Board::Dreamcast` (see its README): disc image, BIOS calls, Maple bus with controller and memory card, and
+its renderer, sound and SH-4. `swr/game/dreamcast.cpp` has the profile and the widescreen hook: the function that builds
+the camera (8C0872B4, PAL) works out the vertical angle from the field of view and the aspect, then the frustum; the
+hook widens the aspect by 4/3 between the two. The picture is 16:9 only while that camera is in use, so the videos stay
+4:3. Seeds: `swr/seeds_swrdc.txt`.
