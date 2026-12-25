@@ -33,8 +33,7 @@ Menus
 Esc o Tab (Back + Start o el boton central en el mando) abre el menu de pausa: guardar y cargar
 partida, ajustes, trucos, reiniciar y salir. F11 pantalla completa.
 Ajustes > Video: resolucion interna, panoramico 16:9, FXAA, OpenGL / Vulkan, FPS.
-Ajustes > Opciones: lo propio de cada juego (MSAA, palancas, volumen de musica y efectos y pais en
-la recreativa; idioma en Dreamcast).
+Ajustes > Opciones (recreativa): MSAA, palancas, volumen de musica y de efectos, pais de la maquina.
 Ajustes > Controles: todas las teclas y botones se pueden cambiar.
 
 Recreativa: controles por defecto

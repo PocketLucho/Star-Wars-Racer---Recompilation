@@ -7,7 +7,7 @@ ajustes guardados, sonido de las dos AICA, capas 2D, iluminación, niebla, polvo
 Pendiente: brillos especulares, efectos DSP del audio (reverb), juego en red entre muebles.
 
 **Dreamcast (PAL)**: jugable sobre la base común, sin Flycast; panorámico por gancho de cámara.
-Pendiente: los marcadores 2D salen estirados en panorámico; sin juego en red.
+Pendiente: sin juego en red (opción INTERNET del menú).
 
 No probado por el autor del código en Windows real: los binarios de Windows se compilan en cruzado y los prueba
 el usuario.

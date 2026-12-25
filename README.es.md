@@ -62,11 +62,11 @@ hazlo en el Modo Escritorio y después añade `StarWarsRacer.sh` a Steam como ju
   salir, en español e inglés.
 * OpenGL, Vulkan o DirectX 11 en los dos juegos; resolución interna 1x-8x, FXAA, sincronización vertical, pantalla
   completa, contador de FPS y ajuste automático en equipos lentos.
-* **Panorámico 16:9** con vista más ancha real en los dos (en Dreamcast los marcadores salen estirados).
+* **Panorámico 16:9** con vista más ancha real en los dos.
 * Teclado y mando reasignables. Recreativa: cada stick es una palanca, o gatillos + stick.
 * Recreativa: MSAA, volumen de música y efectos por separado, país de la máquina, menú de servicio con ajustes que se
   guardan y desbloqueo de Ben Quadinaros y Gasgano (el mueble los da tras 50 finales en Expert / 700 partidas).
-* Dreamcast: idioma del juego y tarjeta de memoria (el mismo archivo que con Flycast).
+* Dreamcast: tarjeta de memoria (el mismo archivo que con Flycast).
 * Actualizaciones desde el propio menú.
 
 ## Compilar desde el código

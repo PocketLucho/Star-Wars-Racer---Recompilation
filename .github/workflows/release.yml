@@ -28,7 +28,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          token: ${{ secrets.BASE_TOKEN || github.token }}   # (needed while the base's repository is private)
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build zip
       - name: llvm-mingw
@@ -49,7 +48,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          token: ${{ secrets.BASE_TOKEN || github.token }}   # (needed while the base's repository is private)
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
       - name: Build package

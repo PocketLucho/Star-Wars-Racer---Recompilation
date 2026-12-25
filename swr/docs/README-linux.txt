@@ -34,8 +34,7 @@ Menus
 Esc or Tab (Back + Start or the guide button on a gamepad) opens the pause menu: save and load
 states, settings, cheats, reset and quit. F11 full screen.
 Settings > Video: internal resolution, 16:9 widescreen, FXAA, OpenGL / Vulkan, FPS.
-Settings > Options: what is particular to each game (MSAA, levers, music and effects volume and
-country for the arcade; language for Dreamcast).
+Settings > Options (arcade): MSAA, levers, music and effects volume, cabinet country.
 Settings > Controls: every key and button can be changed.
 
 Arcade: default controls

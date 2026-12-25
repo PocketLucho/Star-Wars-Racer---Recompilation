@@ -60,4 +60,5 @@ The base's `Board::Dreamcast` (see its README): disc image, BIOS calls, Maple bu
 its renderer, sound and SH-4. `swr/game/dreamcast.cpp` has the profile and the widescreen hook: the function that builds
 the camera (8C0872B4, PAL) works out the vertical angle from the field of view and the aspect, then the frustum; the
 hook widens the aspect by 4/3 between the two. The picture is 16:9 only while that camera is in use, so the videos stay
-4:3. Seeds: `swr/seeds_swrdc.txt`.
+4:3. Its 2D (flat strips at 1/w = 2) is squeezed back into the middle 4:3. The game runs with FPSCR RM=0
+(`fpscrDefault`): with another value the generated blocks are never used. Seeds: `swr/seeds_swrdc.txt`.

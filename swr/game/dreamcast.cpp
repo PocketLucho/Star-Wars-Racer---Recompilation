@@ -3,31 +3,20 @@
 #include "libretro.h"
 #include <SDL_gamecontroller.h>
 #include <SDL_scancode.h>
+#include "hw/pvr/ta_ctx.h"
 #include "hw/sh4/sh4_if.h"
 #include "hw/sh4/sh4_mem.h"
 #include "hw/sh4/sh4_sched.h"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <iterator>
 
+extern void (*vnba_poly_hook)(Vertex *v, u32 count, u32 listType, PolyParam *pp);
 extern u32 aot_hook_pc, aot_hook_pc2;	// runHook runs after the block at that address (0xFFFFFFFF: none)
 
 namespace {
 using namespace vnba::game;
-
-enum { OPT_LANGUAGE };
-const char *const kLanguageEs[] = { "El de los menús", "Inglés", "Francés", "Alemán", "Español", "Italiano" };
-const char *const kLanguageEn[] = { "As the menus", "English", "French", "German", "Spanish", "Italian" };
-constexpr Option kOptions[] = {
-	{ "dc_language", "Idioma del juego", "Game language", kLanguageEs, kLanguageEn, 6, 0,
-			"El idioma de la consola. Se aplica al reiniciar el juego.", "The console's language. Applies when the game is reset." },
-};
-void console(DreamcastSettings& s)
-{
-	static const int code[] = { 0, 1, 3, 2, 4, 5 };	// the console's numbers
-	const int o = option(OPT_LANGUAGE);
-	s.language = o > 0 ? code[o] : menusInSpanish() ? 4 : 1;
-}
 
 // ---- widescreen
 // The camera function at 8C0872B4 (r14 = camera) works out the frustum from the horizontal field of view
@@ -37,8 +26,28 @@ void console(DreamcastSettings& s)
 constexpr u32 kCameraBlock = 0x8C087336;
 std::atomic<u64> cameraAt { 0 };	// when a full-screen camera was last set up
 
+bool wideNow();
+// The 2D on top of that view (markers, map, texts: flat strips at 1/w = 2) keeps its proportions in the middle
+// 4:3; the bands and fades that cross the whole screen still do.
+void polygon(Vertex *v, u32 count, u32, PolyParam *)
+{
+	if (!wideNow())
+		return;
+	float x0 = v[0].x, x1 = x0;
+	for (u32 i = 0; i < count; i++) {
+		if (v[i].z != 2.f)
+			return;
+		x0 = std::min(x0, v[i].x);
+		x1 = std::max(x1, v[i].x);
+	}
+	if (x1 - x0 >= 600.f)
+		return;
+	for (u32 i = 0; i < count; i++)
+		v[i].x = 320.f + (v[i].x - 320.f) * 0.75f;
+}
 void patches(Widescreen mode)
 {
+	vnba_poly_hook = mode == Widescreen::Off ? nullptr : polygon;
 	aot_hook_pc = mode == Widescreen::Off ? 0xFFFFFFFF : kCameraBlock;
 	cameraAt = 0;
 }
@@ -95,11 +104,9 @@ constexpr Profile make()
 	p.progEnd = 0x0C109200;
 	p.board = Board::Dreamcast;
 	p.codeSegment = 0x80000000;
+	p.fpscrDefault = 0x00040000;	// it rounds to nearest (RM=0), unlike NAOMI games
 	p.discFolder = "dreamcast";
 	p.discProduct = "T23001D";
-	p.dreamcast = console;
-	p.options = kOptions;
-	p.optionCount = (int)std::size(kOptions);
 	p.controls = kControls;
 	p.controlCount = (int)std::size(kControls);
 	p.analogSticks = true;

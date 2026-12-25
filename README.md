@@ -60,11 +60,11 @@ this in Desktop Mode and then add `StarWarsRacer.sh` to Steam as a non-Steam gam
   Spanish and English.
 * OpenGL, Vulkan or DirectX 11 in both games; internal resolution 1x-8x, FXAA, vertical sync, full screen, FPS counter
   and automatic quality on slow PCs.
-* **16:9 widescreen** with a really wider view in both (on Dreamcast the on-screen markers are stretched).
+* **16:9 widescreen** with a really wider view in both.
 * Keyboard and gamepad can be reassigned. Arcade: each stick is a lever, or triggers + stick.
 * Arcade: MSAA, separate music and effects volume, cabinet country, service menu with persistent settings, and the
   hidden pilots Ben Quadinaros and Gasgano (the cabinet gives them after 50 Expert finishes / 700 plays).
-* Dreamcast: game language and memory card (the same file as with Flycast).
+* Dreamcast: memory card (the same file as with Flycast).
 * Updates from the menu.
 
 ## Building from source
