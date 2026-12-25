@@ -6,7 +6,7 @@
 #ifdef _WIN32
 #include "miniz.h"       /* zlib-compatible compress/crc32 */
 #else
-#include <zlib.h>
+#include "miniz.h"
 #endif
 #include "hikaru_cp.h"
 #include "swrender.h"

@@ -15,6 +15,7 @@ static uint8_t gpiodir = 0xff;
 static uint8_t send_buf[1024], recv_buf[1024];
 static uint32_t send_size, recv_size, jvs_rpos;
 static uint8_t jvs_address = 0xff, jvs_reset_counter;
+static uint8_t boost_held;          /* the BOOST button is held down by its solenoid */
 static uint64_t stat_cmds, stat_jvs_msgs, stat_steps;
 
 #define LOG(...) do { if (g_m && g_m->log) fprintf(g_m->log, __VA_ARGS__); } while (0)
@@ -46,11 +47,14 @@ static int jvs_handle(const uint8_t *s, uint32_t n, uint8_t **dp) {
     case 0x20:
         if (n < 3 || s[1] > 2 || s[2] > 2) return 0;
         *d++ = 1; *d++ = g_input.tilt;
-        /* Output 0x08 is the solenoid of the BOOST button: it holds the button down while the boost lasts. The game checks
-           that the button does stay down (@0C1038DA..: 30 frames up during a boost = the solenoid failed) and after some
-           races with a failure it stops using it and shows SOLENOID ERR at the end of every race. */
+        /* Output 0x08 feeds the solenoid of the BOOST button. It does not press it: once the player has, it holds it
+           down until the output drops. The game checks that the button stays down (@0C1038DA..: up for 30 frames
+           during a boost = the solenoid failed) and after some races with a failure it stops using it and shows
+           SOLENOID ERR at the end of every race. */
+        if (!(g_input.outputs & 0x08)) boost_held = 0;
+        else if (g_input.p[0] & 0x0200) boost_held = 1;
         for (int i = 0; i < s[1]; i++) {
-            uint16_t p = (uint16_t)(g_input.p[i] | (i == 0 && (g_input.outputs & 0x08) ? 0x0200 : 0));
+            uint16_t p = (uint16_t)(g_input.p[i] | (i == 0 && boost_held ? 0x0200 : 0));
             for (int j = 0; j < s[2]; j++) *d++ = (uint8_t)(p >> ((1 - j) * 8));
         }
         r = 3; break;
@@ -72,7 +76,7 @@ static int jvs_handle(const uint8_t *s, uint32_t n, uint8_t **dp) {
     case 0x32:
         if (n < 2 || n < 2u + s[1] || s[1] > 1) return 0;
         *d++ = 1;
-        if (s[1]) { if (g_input.outputs != (s[2] & 0xfc)) LOG("JVS outputs %02x\n", s[2] & 0xfc); g_input.outputs = s[2] & 0xfc; }
+        if (s[1]) { if (g_input.outputs != (s[2] & 0xfc)) LOG("[%llu] JVS outputs %02x\n", (unsigned long long)g_m->cpu[0].cycles, s[2] & 0xfc); g_input.outputs = s[2] & 0xfc; }
         r = 2 + s[1]; break;
     case 0x38:
         if (n < 3 || s[1] > 6) return 0;
@@ -271,5 +275,5 @@ void mie_state(StateIO *s) {
     ST(s, Z);
     Z.read_byte = keep.read_byte; Z.write_byte = keep.write_byte; Z.port_in = keep.port_in; Z.port_out = keep.port_out; Z.userdata = keep.userdata;
     ST(s, z80_started); ST(s, jvs_control); ST(s, jvs_lcr); ST(s, jvs_dest); ST(s, irq_enable); ST(s, irq_pending); ST(s, maple_irqlevel);
-    ST(s, gpiodir); ST(s, send_buf); ST(s, recv_buf); ST(s, send_size); ST(s, recv_size); ST(s, jvs_rpos); ST(s, jvs_address); ST(s, jvs_reset_counter);
+    ST(s, gpiodir); ST(s, send_buf); ST(s, recv_buf); ST(s, send_size); ST(s, recv_size); ST(s, jvs_rpos); ST(s, jvs_address); ST(s, jvs_reset_counter); ST(s, boost_held);
 }

@@ -176,8 +176,10 @@ void readControls()
 	}
 	steer += (turn - steer) * 0.25f;
 	const float l = std::max(lever[0], padL) - std::max(0.f, -steer) * 0.5f, r = std::max(lever[1], padR) - std::max(0.f, steer) * 0.5f;
-	g_input.analog[0] = (uint16_t)(std::max(0.f, l) * 0xff00);
-	g_input.analog[1] = (uint16_t)(std::max(0.f, r) * 0xff00);
+	// 0x4000 = pushed all the way forward (full throttle), 0xC000 = all the way back: the range the game's
+	// own calibration starts with. Left further than right turns right.
+	g_input.analog[0] = (uint16_t)(0xc000 - std::max(0.f, l) * 0x8000);
+	g_input.analog[1] = (uint16_t)(0xc000 - std::max(0.f, r) * 0x8000);
 
 	uint16_t p = 0;
 	if (pressed(IN_START)) p |= 0x8000;
