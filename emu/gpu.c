@@ -250,16 +250,16 @@ void gpu_vblank(Machine *m) {
             if (strstr(buf, key)) { char fn[64]; snprintf(fn, sizeof fn, "frames/vram_%05llu.bin", (unsigned long long)g_gpu.frame);
                 FILE *f = fopen(fn, "wb"); if (f) { fwrite(g_gpu.eur_vram, 1, 0x800000, f); fwrite(g_gpu.eur, 4, 0x400, f); fclose(f); } } }
     }
-    /* scripted inputs: hold TEST / SERVICE for 10 frames starting at the given frame */
-    g_input.test = g_press_test_frame >= 0 && (long)g_gpu.frame >= g_press_test_frame && (long)g_gpu.frame < g_press_test_frame + 10;
-    for (int i = 0; i < g_ntest; i++) if ((long)g_gpu.frame >= g_test_frames[i] && (long)g_gpu.frame < g_test_frames[i] + 10) g_input.test = 1;
-    g_input.tilt = g_input.test ? 0x80 : 0;   /* JVS system byte bit 7 = TEST (the game reads it to enter the menu) */
-    { static int m = -1; if (m < 0) { const char *e = getenv("SWR_TESTSRC"); m = e ? atoi(e) : 0; }
-      if (m == 1) g_input.test = 0; if (m == 2) g_input.tilt = 0;
-      if (m == 3 && g_ntest && (long)g_gpu.frame >= g_test_frames[0] + 10) g_input.tilt = 0;
-      if (m == 4 && g_ntest && (long)g_gpu.frame >= g_test_frames[0] + 10) g_input.test = 0; }
-    g_input.service = g_press_service_frame >= 0 && (long)g_gpu.frame >= g_press_service_frame && (long)g_gpu.frame < g_press_service_frame + 10;
-    for (int i = 0; i < g_nsvc; i++) if ((long)g_gpu.frame >= g_svc_frames[i] && (long)g_gpu.frame < g_svc_frames[i] + 6) g_input.service = 1;
+    /* scripted inputs of the command-line runner: hold TEST / SERVICE for some frames */
+    if (g_press_test_frame >= 0 || g_ntest) {
+        g_input.test = g_press_test_frame >= 0 && (long)g_gpu.frame >= g_press_test_frame && (long)g_gpu.frame < g_press_test_frame + 10;
+        for (int i = 0; i < g_ntest; i++) if ((long)g_gpu.frame >= g_test_frames[i] && (long)g_gpu.frame < g_test_frames[i] + 10) g_input.test = 1;
+        g_input.tilt = g_input.test ? 0x80 : 0;   /* JVS system byte bit 7 = TEST (the game reads it to enter the menu) */
+    }
+    if (g_press_service_frame >= 0 || g_nsvc) {
+        g_input.service = g_press_service_frame >= 0 && (long)g_gpu.frame >= g_press_service_frame && (long)g_gpu.frame < g_press_service_frame + 10;
+        for (int i = 0; i < g_nsvc; i++) if ((long)g_gpu.frame >= g_svc_frames[i] && (long)g_gpu.frame < g_svc_frames[i] + 6) g_input.service = 1;
+    }
     g_gpu.eur[0x18 / 4] |= 2;
     /* GPU modelled as finishing instantly: "done, needs feeding" on both units (Teso notes) */
     g_gpu.eur[0x18 / 4] |= 4;

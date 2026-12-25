@@ -46,7 +46,13 @@ static int jvs_handle(const uint8_t *s, uint32_t n, uint8_t **dp) {
     case 0x20:
         if (n < 3 || s[1] > 2 || s[2] > 2) return 0;
         *d++ = 1; *d++ = g_input.tilt;
-        for (int i = 0; i < s[1]; i++) for (int j = 0; j < s[2]; j++) *d++ = (uint8_t)(g_input.p[i] >> ((1 - j) * 8));
+        /* Output 0x08 is the solenoid of the BOOST button: it holds the button down while the boost lasts. The game checks
+           that the button does stay down (@0C1038DA..: 30 frames up during a boost = the solenoid failed) and after some
+           races with a failure it stops using it and shows SOLENOID ERR at the end of every race. */
+        for (int i = 0; i < s[1]; i++) {
+            uint16_t p = (uint16_t)(g_input.p[i] | (i == 0 && (g_input.outputs & 0x08) ? 0x0200 : 0));
+            for (int j = 0; j < s[2]; j++) *d++ = (uint8_t)(p >> ((1 - j) * 8));
+        }
         r = 3; break;
     case 0x21:
         if (n < 2 || s[1] > 2) return 0;

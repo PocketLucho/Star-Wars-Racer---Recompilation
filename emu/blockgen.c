@@ -1,11 +1,9 @@
-/* SH-4 block generator (AOT): C port of blockgen.py, so the game builder only needs a C compiler.
- * One C function per basic block, each tagged with the FNV-1a hash of its guest bytes.
- *
- * usage: blockgen -o DIR -n UNITS --image CPU:FILE:HEXBASE [...] --seeds FILE [...] [--no-explore]
- *   images: RAM snapshots (cpu, file, base address in the 0x0C000000 view)
- *   seeds:  text lines "cpu hexpc [hexbytes]" (entry points; optional bytes = a mini image of that block)
- * Block boundaries must match emu/blockrt.c (interp_block): a block ends after a branch (+ delay slot) or
- * bt/bf, or after 256 instructions; rte / trapa / sleep / illegal never go in a block. */
+/* SH-4 block generator (AOT) of the arcade game: one function per basic block, each tagged with the FNV-1a hash of
+ * its guest bytes. The program calls it for the builder (VNBA_GENERATE, machine.cpp) with the RAM of both CPUs after
+ * the game has started; the output is C++ for the builder's compiler.
+ *   seeds: text lines "cpu hexpc [hexbytes]" (entry points; optional bytes = a mini image of that block)
+ * Block boundaries must match blockrt.c (interp_block): a block ends after a branch (+ delay slot) or bt/bf, or
+ * after 256 instructions; rte / trapa / sleep / illegal never go in a block. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,7 +62,7 @@ static void insert(u32 pc, u32 h, u32 size, size_t off) {
 static int cmp_blk(const void *a, const void *b) { const Blk *x = a, *y = b; return x->pc != y->pc ? (x->pc < y->pc ? -1 : 1) : x->h != y->h ? (x->h < y->h ? -1 : 1) : 0; }
 static int cmp_u32(const void *a, const void *b) { u32 x = *(const u32 *)a, y = *(const u32 *)b; return x < y ? -1 : x > y; }
 
-static int explore = 1; static long counts[2];
+enum { explore = 1 }; static long counts[2];
 static void process(const Image *im, const u32 *seeds, int ns) {
     u32 base = im->base, end = base + im->len;
     #define R16(a) ((a) >= base && (a) < end - 1 ? (int)(im->d[(a) - base] | im->d[(a) - base + 1] << 8) : -1)
@@ -130,34 +128,25 @@ static void process(const Image *im, const u32 *seeds, int ns) {
     free(done); free(work);
 }
 
-int main(int argc, char **argv) {
-    const char *out = "gen"; int units = 16;
-    for (int op = 0; op < 65536; op++) { opid[op] = -1; for (unsigned i = 0; i < sizeof OPS / sizeof *OPS; i++) if ((op & OPS[i].mask) == OPS[i].val) { opid[op] = (short)i; opkind[op] = (u8)kind_of(OPS[i].name); if (!strcmp(OPS[i].name, "OP_ILLEGAL")) opid[op] = -1; break; } }
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-o") && i + 1 < argc) out = argv[++i];
-        else if (!strcmp(argv[i], "-n") && i + 1 < argc) units = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--no-explore")) explore = 0;
-        else if (!strcmp(argv[i], "--image") && i + 1 < argc) {
-            char *s = argv[++i]; char *c1 = strchr(s, ':'), *c2 = strrchr(s, ':');
-            if (!c1 || c1 == c2) { fprintf(stderr, "bad --image %s\n", s); return 1; }
-            *c1 = 0; *c2 = 0;
-            FILE *f = fopen(c1 + 1, "rb"); if (!f) { fprintf(stderr, "cannot open %s\n", c1 + 1); return 1; }
-            fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); u8 *d = malloc(n + 4); if (fread(d, 1, n, f) != (size_t)n) return 1; fclose(f);
-            add_image(atoi(s), (u32)strtoul(c2 + 1, 0, 16), d, (u32)n);
-        } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
-            FILE *f = fopen(argv[++i], "r"); if (!f) { fprintf(stderr, "cannot open %s\n", argv[i]); return 1; }
-            static char line[8192];
-            while (fgets(line, sizeof line, f)) {
-                int cpu; unsigned pc; int n = 0; if (line[0] == '#' || sscanf(line, "%d %x%n", &cpu, &pc, &n) < 2) continue;
-                if (nseed == capseed) { capseed = capseed ? capseed * 2 : 4096; seed = realloc(seed, capseed * sizeof *seed); }
-                seed[nseed++] = (Seed){ cpu, pc };
-                char *p = line + n; while (*p == ' ') p++;
-                size_t hl = strspn(p, "0123456789abcdefABCDEF");
-                if (hl >= 4) { u8 *d = malloc(hl / 2 + 4); for (size_t k = 0; k < hl / 2; k++) { unsigned v; sscanf(p + 2 * k, "%2x", &v); d[k] = (u8)v; } add_image(cpu, pc, d, (u32)(hl / 2)); }
-            }
-            fclose(f);
-        } else { fprintf(stderr, "usage: blockgen -o DIR -n UNITS --image CPU:FILE:HEXBASE ... --seeds FILE ... [--no-explore]\n"); return 1; }
+static int read_seeds(const char *path) {
+    FILE *f = fopen(path, "r"); if (!f) { fprintf(stderr, "cannot open %s\n", path); return -1; }
+    static char line[8192];
+    while (fgets(line, sizeof line, f)) {
+        int cpu; unsigned pc; int n = 0; if (line[0] == '#' || sscanf(line, "%d %x%n", &cpu, &pc, &n) < 2) continue;
+        if (nseed == capseed) { capseed = capseed ? capseed * 2 : 4096; seed = realloc(seed, capseed * sizeof *seed); }
+        seed[nseed++] = (Seed){ cpu, pc };
+        char *p = line + n; while (*p == ' ') p++;
+        size_t hl = strspn(p, "0123456789abcdefABCDEF");
+        if (hl >= 4) { u8 *d = malloc(hl / 2 + 4); for (size_t k = 0; k < hl / 2; k++) { unsigned v; sscanf(p + 2 * k, "%2x", &v); d[k] = (u8)v; } add_image(cpu, pc, d, (u32)(hl / 2)); }
     }
+    fclose(f); return 0;
+}
+
+int blockgen_run(const char *out, const char *seeds, const unsigned char *ram0, const unsigned char *ram1, unsigned size) {
+    const int per = 2000;   /* blocks per source file: files small enough to compile in parallel */
+    for (int op = 0; op < 65536; op++) { opid[op] = -1; for (unsigned i = 0; i < sizeof OPS / sizeof *OPS; i++) if ((op & OPS[i].mask) == OPS[i].val) { opid[op] = (short)i; opkind[op] = (u8)kind_of(OPS[i].name); if (!strcmp(OPS[i].name, "OP_ILLEGAL")) opid[op] = -1; break; } }
+    add_image(0, 0x0c000000u, (u8 *)ram0, size); add_image(1, 0x0c000000u, (u8 *)ram1, size);
+    if (read_seeds(seeds)) return -1;
     capblk = 4096; blk = malloc(capblk * sizeof *blk); rehash();
     for (int cpu = 0; cpu < 2; cpu++) {
         u32 *s = malloc((nseed + 1) * sizeof *s); int ns = 0;
@@ -166,16 +155,15 @@ int main(int argc, char **argv) {
         free(s);
     }
     qsort(blk, nblk, sizeof *blk, cmp_blk);
-    const char *hdr = "/* generated by tools/blockgen - do not edit */\n#include \"sh4sem.h\"\n#include \"blockrt.h\"\n";
-    int per = (nblk + units - 1) / (units > 0 ? units : 1); char path[1024];
-    for (int u = 0; u < units; u++) {
-        if (u * per >= nblk) break;
-        snprintf(path, sizeof path, "%s/blk_%02d.c", out, u); FILE *f = fopen(path, "w"); if (!f) { fprintf(stderr, "cannot write %s\n", path); return 1; }
+    const char *hdr = "/* generated from the game's ROM (emu/blockgen.c) - do not edit */\n#include \"sh4sem.h\"\n#include \"blockrt.h\"\n";
+    char path[1024];
+    for (int u = 0; u * per < nblk; u++) {
+        snprintf(path, sizeof path, "%s/aot_gen_%02d.cpp", out, u); FILE *f = fopen(path, "w"); if (!f) { fprintf(stderr, "cannot write %s\n", path); return -1; }
         fputs(hdr, f);
         for (int i = u * per; i < (u + 1) * per && i < nblk; i++) fprintf(f, "void B_%08x_%08x(Cpu *c) {\n%s}\n", blk[i].pc, blk[i].h, text + blk[i].off);
         fclose(f);
     }
-    snprintf(path, sizeof path, "%s/blk_table.c", out); FILE *f = fopen(path, "w"); if (!f) { fprintf(stderr, "cannot write %s\n", path); return 1; }
+    snprintf(path, sizeof path, "%s/aot_gen_table.cpp", out); FILE *f = fopen(path, "w"); if (!f) { fprintf(stderr, "cannot write %s\n", path); return -1; }
     fputs(hdr, f);
     for (int i = 0; i < nblk; i++) fprintf(f, "void B_%08x_%08x(Cpu *c);\n", blk[i].pc, blk[i].h);
     fputs("const BlkEntry blk_table[] = {\n", f);
@@ -183,5 +171,5 @@ int main(int argc, char **argv) {
     fprintf(f, "};\nconst int blk_count = %d;\n", nblk);
     fclose(f);
     printf("blocks: %d (cpu0: %ld, cpu1: %ld) -> %s/\n", nblk, counts[0], counts[1], out);
-    return 0;
+    return nblk;
 }

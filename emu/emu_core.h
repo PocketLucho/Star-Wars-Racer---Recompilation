@@ -34,5 +34,6 @@ void emu_set_region(int r);
 extern int16_t g_aud[AUD_N * 2];          /* stereo ring buffer, 44.1 kHz */
 extern volatile uint32_t g_aud_w;          /* total samples written */
 
+void emu_clear_solenoid_error(void);
 const u8 *emu_ram(int cpu);       /* 32 MB (the builder reads the code from it) */
 int emu_block_count(void);

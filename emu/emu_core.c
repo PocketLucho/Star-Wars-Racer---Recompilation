@@ -232,6 +232,12 @@ void emu_finish(int dumps) {
 }
 
 int emu_block_count(void) { return blk_table_size(); }
+/* The solenoid error (see mie.c) stays in the game's record (@0CEAF340, byte 11 bit 7) once it has been raised:
+ * versions before the solenoid was emulated left it in the players' files. */
+void emu_clear_solenoid_error(void) {
+    u32 sig; memcpy(&sig, M.ram[0] + 0xeaf340, 4);
+    if (sig == 0x00050806 && (M.ram[0][0xeaf34b] & 0x80)) M.ram[0][0xeaf34b] &= 0x7f;
+}
 const u8 *emu_ram(int cpu) { return M.ram[cpu]; }
 
 /* ---------------- save states ---------------- */
