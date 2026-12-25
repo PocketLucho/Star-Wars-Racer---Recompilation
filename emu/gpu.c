@@ -13,6 +13,8 @@
 
 Gpu g_gpu;
 GfxOutFn g_gfx_out;
+static CpState *g_cp;   /* command processor state (persists across frames) */
+static CpState *cp_get(void) { if (!g_cp) { g_cp = calloc(1, sizeof *g_cp); cp_init(g_cp); } return g_cp; }
 
 typedef struct { u32 addr; u32 rd, wr; u32 last; } Acc;
 static Acc acc[4096]; static int nacc;
@@ -112,8 +114,7 @@ void gpu_w32(Machine *m, u32 a, u32 v, u32 mask) {
         if (a == 0x88) { *p &= (v | ~mask); update_irq(m); return; }   /* write 0 to clear */
         if (a == 0x14) { *p = (*p & ~mask) | (v & mask); if (*p & 1) idma_run(m); return; }
         if (a == 0x58 && (v & 3) == 3) {   /* CP start: run the command list now (state persists across frames) */
-            static CpState *cp; static long every = -1;
-            if (!cp) { cp = calloc(1, sizeof *cp); cp_init(cp); }
+            static long every = -1; CpState *cp = cp_get();
             if (every < 0) every = getenv("FRAMEDUMP") ? atol(getenv("FRAMEDUMP")) : 0;
             cp->cmdram = m->shared; cp->slave_ram = m->ram[1];
             {   static long lf = -2; if (lf == -2) lf = getenv("CPLOG") ? atol(getenv("CPLOG")) : -1;
@@ -265,4 +266,22 @@ void gpu_vblank(Machine *m) {
     ((u32 *)g_gpu.ant_space)[0x88 / 4] |= 4;
 
     update_irq(m);
+}
+
+/* ---- save states ---- */
+#include "state.h"
+void gpu_state(StateIO *s) {
+    Gpu keep = g_gpu;
+    ST(s, g_gpu);
+    g_gpu.ant_space = keep.ant_space; g_gpu.eur_vram = keep.eur_vram; g_gpu.c0 = keep.c0; g_gpu.texram[0] = keep.texram[0]; g_gpu.texram[1] = keep.texram[1];
+    st_io(s, g_gpu.ant_space, 0x1000000); st_io(s, g_gpu.eur_vram, 0x800000); st_io(s, g_gpu.c0, 0x2000000); st_io(s, g_gpu.texram[0], 0x800000);
+    if (st_loading(s)) g_gpu.texram_dirty = 1;
+    CpState *cp = cp_get(), ck = *cp;
+    ST(s, *cp);
+    cp->cmdram = ck.cmdram; cp->slave_ram = ck.slave_ram; cp->mat_table = ck.mat_table; cp->tex_table = ck.tex_table; cp->lit_table = ck.lit_table;
+    cp->ls_table = ck.ls_table; cp->ls_frame = ck.ls_frame; cp->tris = ck.tris; cp->log = ck.log;
+    cp->nls = ck.nls; cp->capls = ck.capls; cp->ntris = ck.ntris; cp->cap = ck.cap;   /* per-frame output: rebuilt by the next frame */
+    st_io(s, cp->mat_table, NUM_MAT * sizeof(CpMaterial)); st_io(s, cp->tex_table, NUM_TEX * sizeof(CpTexhead));
+    st_io(s, cp->lit_table, 1024 * sizeof(CpLight)); st_io(s, cp->ls_table, 256 * sizeof(CpLightset));
+    if (st_loading(s)) cp->gen += 0x10000;   /* renderer caches keyed on it */
 }

@@ -3,8 +3,6 @@
 #include <math.h>
 #include "hikaru_cp.h"
 
-#define NUM_MAT 16384
-#define NUM_TEX 16384
 
 static float f32(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
 

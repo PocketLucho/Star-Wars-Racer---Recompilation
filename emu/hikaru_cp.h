@@ -65,7 +65,7 @@ typedef struct {
     /* execution */
     uint32_t pc, stack[64]; int sp; uint8_t pat_stack[64];
     uint8_t pattern;            /* 501: 4x4 screen-door pattern for the following polygons (0 = all pixels) */
-    int running, zero_run; long steps;
+    int running, zero_run; int64_t steps;   /* fixed sizes: save states are shared by the Windows and Linux builds */
     /* object tables */
     CpViewport vp_scratch, vp_table[8], vp_stack[32]; int vp_depth;
     float mv[32][4][4]; int mv_depth, mv_total, last_tri_count;
@@ -82,9 +82,11 @@ typedef struct {
     CpTri *tris; int ntris, cap;
     /* stats / debug */
     uint32_t clear_color; int has_clear;      /* 191: -------a gggggggg bbbbbbbb rrrrrrrr */
-    FILE *log; long unknown_ops; uint32_t opcount[0x200];
+    FILE *log; int64_t unknown_ops; uint32_t opcount[0x200];
     uint32_t fb181, fb781;                    /* framebuffer configuration: 181 (blender: bit 24 on, bits 16-23 rate), 781 (3D buffers) */
 } CpState;
 
 void cp_init(CpState *s);
 void cp_frame(CpState *s, uint32_t start_pc, long max_steps);   /* runs until kill/end, fills s->tris */
+#define NUM_MAT 16384   /* material and texture-header tables */
+#define NUM_TEX 16384

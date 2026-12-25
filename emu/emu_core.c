@@ -67,21 +67,21 @@ static u16 bios_crc(const u8 *p, int n) {
     for (int b = 0; b < 8; b++) { u32 top = r0 & 0x80000000u; r0 <<= 1; if (top) r0 ^= 0x10210000u; }
     return (u16)(r0 >> 16);
 }
-static int game_area_set(u8 *g, u8 bit) {          /* g = 32-byte area; 1 if it is a valid area */
+static int game_area_set(u8 *g, u8 bit, int on) {          /* g = 32-byte area; 1 if it is a valid area */
     if (!(g[4] == 0x06 && g[5] == 0x08 && g[6] == 0x05 && g[7] == 0x00)) return 0;
-    g[11] |= bit;
+    if (on) g[11] |= bit; else g[11] &= (u8)~bit;
     u32 s = 0; for (int i = 4; i < 32; i++) s += g[i];
     g[0] = (u8)s; g[1] = (u8)(s >> 8); g[2] = (u8)(s >> 16); g[3] = (u8)(s >> 24);
     return 1;
 }
-int emu_unlock(int which) {
+int emu_unlock(int which, int on) {
     u8 bit = which == 0 ? 0x40 : 0x20;   /* 0 = Ben Quadinaros, 1 = Gasgano */
     int n = 0;
     for (int c = 0; c < 128; c += 64) {
         u8 *blk = M.mie_eep.data + c;
-        if (game_area_set(blk + 0x1e, bit)) { u16 crc = bios_crc(blk, 0x3e); blk[0x3e] = (u8)crc; blk[0x3f] = (u8)(crc >> 8); n++; }
+        if (game_area_set(blk + 0x1e, bit, on)) { u16 crc = bios_crc(blk, 0x3e); blk[0x3e] = (u8)crc; blk[0x3f] = (u8)(crc >> 8); n++; }
     }
-    if (M.ram[0]) { game_area_set(M.ram[0] + 0xeb5750, bit); game_area_set(M.ram[0] + 0x99e, bit); }
+    if (M.ram[0]) { game_area_set(M.ram[0] + 0xeb5750, bit, on); game_area_set(M.ram[0] + 0x99e, bit, on); }
     return n ? 0 : -1;    /* -1: no game area yet (EEPROM blank: let the game boot once) */
 }
 /* country (MIE EEPROM byte 5 of each copy; written at the factory, not reachable from the BIOS menus;
@@ -104,19 +104,6 @@ int emu_unlocked(int which) {
     u8 bit = which == 0 ? 0x40 : 0x20;
     return (M.mie_eep.data[0x1e + 11] & bit) != 0;
 }
-int emu_nv_load(const char *path) {
-    FILE *f = fopen(path, "rb"); if (!f) return -1;
-    int r = emu_nv_read(f); fclose(f); return r;
-}
-int emu_nv_save(const char *path) {
-    char tmp[1024]; snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = fopen(tmp, "wb"); if (!f) return -1;
-    int ok = emu_nv_write(f) == 0;
-    if (fclose(f) != 0) ok = 0;
-    if (!ok) { remove(tmp); return -1; }
-    remove(path);
-    return rename(tmp, path) != 0 ? -1 : 0;
-}
 int emu_nv_dirty(void) {
     return memcmp(nv_last, M.nvram, 0x10000) || memcmp(nv_last + 0x10000, M.eep.data, 128) || memcmp(nv_last + 0x10080, M.mie_eep.data, 128);
 }
@@ -130,7 +117,7 @@ void emu_dump_regs(Cpu *c) {
 int emu_init(const EmuConfig *cfg) {
     C = *cfg;
     sh4_init_tables();
-    hikaru_init(&M, C.rom);
+    int r = hikaru_init(&M, C.rom); if (r) return r;
     M.log = C.logpath ? fopen(C.logpath, "w") : 0;
     for (int i = 0; i < 2; i++) sh4_reset(&M.cpu[i]);
     g_blk_ram[0] = M.ram[0]; g_blk_ram[1] = M.ram[1]; g_blk_ram_mask = 0x01ffffff; g_blk_log = M.log;
@@ -245,13 +232,57 @@ void emu_finish(int dumps) {
 }
 
 int emu_block_count(void) { return blk_table_size(); }
-int emu_builder_dump(const char *dir) {
-    char p[1100]; int ok = 1;
+const u8 *emu_ram(int cpu) { return M.ram[cpu]; }
+
+/* ---------------- save states ---------------- */
+#include "state.h"
+#include "state_io.h"
+#include "hikaru_cp.h"
+#include "gpu.h"
+#include "aica.h"
+static void machine_state(StateIO *s) {
+    Machine keep = M;
+    ST(s, M);
+    M.bios = keep.bios; M.user1 = keep.user1; M.user2 = keep.user2; M.ram[0] = keep.ram[0]; M.ram[1] = keep.ram[1]; M.shared = keep.shared;
+    M.aica_ram[0] = keep.aica_ram[0]; M.aica_ram[1] = keep.aica_ram[1]; M.aica[0] = keep.aica[0]; M.aica[1] = keep.aica[1]; M.log = keep.log;
+    M.cpu[0].machine = keep.cpu[0].machine; M.cpu[1].machine = keep.cpu[1].machine; M.cpu[0].trace = keep.cpu[0].trace; M.cpu[1].trace = keep.cpu[1].trace;
+    M.log_unmapped = keep.log_unmapped;
+    st_io(s, M.ram[0], 0x2000000); st_io(s, M.ram[1], 0x2000000); st_io(s, M.shared, 0x400000);
     for (int i = 0; i < 2; i++) {
-        snprintf(p, sizeof p, "%s/%s", dir, i ? "ram_slave.bin" : "ram_master.bin");
-        FILE *f = fopen(p, "wb"); if (!f) return -1;
-        if (fwrite(M.ram[i], 1, 0x2000000, f) != 0x2000000) ok = 0;
-        if (fclose(f) != 0) ok = 0;
+        st_io(s, M.aica_ram[i], 0x800000);
+        Aica *a = M.aica[i], ak = *a;
+        ST(s, *a);
+        a->ram = ak.ram; a->rcount = ak.rcount; a->pchist = ak.pchist;
+        a->arm.ctx = ak.arm.ctx; a->arm.read32 = ak.arm.read32; a->arm.read16 = ak.arm.read16; a->arm.read8 = ak.arm.read8;   /* code addresses differ per run */
+        a->arm.write32 = ak.arm.write32; a->arm.write16 = ak.arm.write16; a->arm.write8 = ak.arm.write8; a->arm.fiq_ack = ak.arm.fiq_ack;
     }
-    return ok ? 0 : -1;
+    ST(s, t_slice); ST(s, next_vbl); ST(s, audio_t); ST(s, booted); ST(s, exec_reset_done);
+    gpu_state(s); mie_state(s); crypt_state(s);
+}
+static const char *build_id(void) {
+    /* state format 1 + the sizes of what is saved as it is in memory: Windows and Linux builds of one version share states */
+    static char id[64]; snprintf(id, sizeof id, "SWR1 M%u C%u A%u G%u P%u", (unsigned)sizeof(Machine), (unsigned)sizeof(Cpu), (unsigned)sizeof(Aica),
+                                 (unsigned)sizeof(Gpu), (unsigned)sizeof(CpState));
+    return id;
+}
+/* the state in memory (compressed): *out is allocated here; 0 = ok */
+int emu_state_save(unsigned char **out, size_t *n) {
+    StateIO *s = st_open_save(build_id());
+    machine_state(s);
+    return st_close_save(s, out, n);
+}
+/* 0 = ok, -2 = not a state of this build (nothing was changed), -3 = damaged (the machine needs a reset) */
+int emu_state_load(const unsigned char *p, size_t n) {
+    StateIO *s = st_open_load(p, n, build_id());
+    if (!s) return -2;
+    machine_state(s);
+    int err = st_close_load(s);
+    blk_invalidate_all();
+    return err;
+}
+/* the non-volatile memory survives a reset or an old state: 320 bytes of EEPROM + 64 KB of SRAM */
+void emu_nv_keep(int restore) {
+    static u8 keep[0x10000 + 256];
+    u8 *p[3] = { M.nvram, M.eep.data, M.mie_eep.data }; const size_t n[3] = { 0x10000, 128, 128 }; size_t o = 0;
+    for (int i = 0; i < 3; i++) { if (restore) memcpy(p[i], keep + o, n[i]); else memcpy(keep + o, p[i], n[i]); o += n[i]; }
 }

@@ -39,12 +39,16 @@ static u16 prot_ram_rd(u32 addr) {             /* hikaru.cpp prot_ram_r: 16-bit 
     return (u16)((v >> 8) | (v << 8));
 }
 
-void hikaru_init(Machine *m, const char *romdir) {
+int hikaru_init(Machine *m, const char *romdir) {
     memset(m, 0, sizeof *m);
     g_m = m;
-    if (rom_open(romdir)) exit(1);
+    if (rom_open(romdir)) return HIKARU_ERR_ROM;
     m->bios = xalloc(0x200000);
-    loadfile(romdir, "epr-23400a.ic94", m->bios, 0x200000);
+    /* Hikaru BOOTROM: any of the three versions of the MAME set, newest first (they may be in hikaru.zip next to
+       the game's zip, see romzip.c). Without it the CPUs would run zeroed memory forever: refuse to start. */
+    if (!loadfile(romdir, "epr-23400a.ic94", m->bios, 0x200000) && !loadfile(romdir, "epr-23400.ic94", m->bios, 0x200000)
+        && !loadfile(romdir, "epr-21904.ic94", m->bios, 0x200000)) return HIKARU_ERR_BIOS;
+    { u8 probe[4]; if (!loadfile(romdir, "epr-23174.ic29", probe, 4) || !loadfile(romdir, "epr-23175.ic30", probe, 4)) return HIKARU_ERR_GAME; }
     m->user1 = xalloc(0x4000000);
     load32w(romdir, "epr-23174.ic29", "epr-23175.ic30", m->user1 + 0x0000000, 0x400000);
     load32w(romdir, "epr-23176.ic31", "epr-23177.ic32", m->user1 + 0x1000000, 0x400000);
@@ -73,6 +77,7 @@ void hikaru_init(Machine *m, const char *romdir) {
     mie_init(m);
     crypt5881_init(0x2903dad5, prot_ram_rd);
     for (int i = 0; i < 8; i++) g_input.analog[i] = 0x8000;
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */

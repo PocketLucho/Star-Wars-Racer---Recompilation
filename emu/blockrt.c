@@ -222,3 +222,8 @@ void blk_stats(FILE *f) {
     fprintf(f, "\n");
 }
 void blk_finish(void) { if (miss_f) fclose(miss_f); if (seen_f) fclose(seen_f); }
+
+/* save states: RAM was replaced behind the write tracking, so every block is checked again (hash) before use */
+void blk_invalidate_all(void) {
+    for (int cpu = 0; cpu < 2; cpu++) for (int p = 0; p < RAM_PAGES; p++) { pgen[cpu][p]++; codepage[cpu][p] = 0; }
+}

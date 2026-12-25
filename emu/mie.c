@@ -257,3 +257,13 @@ void mie_stats(FILE *f) {
             z80_started, Z.pc, (unsigned long long)stat_steps, (unsigned long long)stat_cmds,
             (unsigned long long)stat_jvs_msgs, jvs_address, g_input.outputs);
 }
+
+/* ---- save states ---- */
+#include "state.h"
+void mie_state(StateIO *s) {
+    z80 keep = Z;
+    ST(s, Z);
+    Z.read_byte = keep.read_byte; Z.write_byte = keep.write_byte; Z.port_in = keep.port_in; Z.port_out = keep.port_out; Z.userdata = keep.userdata;
+    ST(s, z80_started); ST(s, jvs_control); ST(s, jvs_lcr); ST(s, jvs_dest); ST(s, irq_enable); ST(s, irq_pending); ST(s, maple_irqlevel);
+    ST(s, gpiodir); ST(s, send_buf); ST(s, recv_buf); ST(s, send_size); ST(s, recv_size); ST(s, jvs_rpos); ST(s, jvs_address); ST(s, jvs_reset_counter);
+}

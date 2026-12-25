@@ -779,3 +779,12 @@ static void line_fill()
 	}
 }
 
+/* ---- save states ---- */
+#include "state.h"
+void crypt_state(StateIO *s) {
+    int cur = line_buffer == lb1;
+    ST(s, key); ST(s, buffer); ST(s, lb0); ST(s, lb1); ST(s, cur); ST(s, prot_cur_address); ST(s, subkey); ST(s, dec_hist); ST(s, dec_header);
+    ST(s, enc_ready); ST(s, first_read); ST(s, buffer_pos); ST(s, line_buffer_pos); ST(s, line_buffer_size); ST(s, buffer_bit); ST(s, buffer_bit2);
+    ST(s, buffer2); ST(s, buffer2a); ST(s, block_size); ST(s, block_pos); ST(s, block_numlines); ST(s, done_compression);
+    if (st_loading(s)) { line_buffer = cur ? lb1 : lb0; line_buffer_prev = cur ? lb0 : lb1; }
+}
